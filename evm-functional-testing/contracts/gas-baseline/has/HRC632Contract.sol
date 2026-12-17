@@ -2,11 +2,12 @@
 pragma solidity >=0.6.0 <0.9.0;
 pragma experimental ABIEncoderV2;
 
-import "./HederaAccountService.sol";
-import "./IHederaAccountService.sol";
-import "./HederaResponseCodes.sol";
+import "@hiero-ledger/hiero-contracts/account-service/HederaAccountService.sol";
+import "@hiero-ledger/hiero-contracts/account-service/IHederaAccountService.sol";
+import "@hiero-ledger/hiero-contracts/common/HederaResponseCodes.sol";
 
-/// Copy of the HAPI baseline `HRC632Contract` (hiero-consensus-node, gasbaseline). Each function emits an event with
+/// Based on the HAPI baseline `HRC632Contract` (hiero-consensus-node, gasbaseline), on the HederaAccountService of
+/// the hiero-contracts package. Each function emits an event with
 /// the response code and the result of the system contract, because the return data of a transaction is not in its
 /// receipt. The bytecode defines the baselines: do not share this contract with other tests.
 contract HRC632Contract is HederaAccountService {
@@ -14,8 +15,8 @@ contract HRC632Contract is HederaAccountService {
     event HbarApproveResult(int64 responseCode);
     event EvmAddressAliasResult(int64 responseCode, address evmAddressAlias);
     event HederaAccountNumAliasResult(int64 responseCode, address accountNumAlias);
-    event IsValidAliasResult(bool response);
-    event IsAuthorizedRawResult(bool result);
+    event IsValidAliasResult(int64 responseCode, bool response);
+    event IsAuthorizedRawResult(int64 responseCode, bool result);
     event IsAuthorizedResult(int64 responseCode, bool result);
 
     receive() external payable {}
@@ -49,14 +50,16 @@ contract HRC632Contract is HederaAccountService {
     }
 
     function isValidAliasCall(address addr) external returns (bool response) {
-        (response) = HederaAccountService.isValidAlias(addr);
-        emit IsValidAliasResult(response);
+        int64 responseCode;
+        (responseCode, response) = HederaAccountService.isValidAlias(addr);
+        emit IsValidAliasResult(responseCode, response);
     }
 
     function isAuthorizedRawCall(address account, bytes memory messageHash, bytes memory signature) external
         returns (bool result) {
-        result = HederaAccountService.isAuthorizedRaw(account, messageHash, signature);
-        emit IsAuthorizedRawResult(result);
+        int64 responseCode;
+        (responseCode, result) = HederaAccountService.isAuthorizedRaw(account, messageHash, signature);
+        emit IsAuthorizedRawResult(responseCode, result);
     }
 
     function isAuthorizedCall(address account, bytes memory message, bytes memory signature) external

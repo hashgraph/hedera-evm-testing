@@ -2,17 +2,18 @@
   "eth": {
     "status": 1,
     "type": 2,
-    "gasUsedAboveIntrinsic": 8908,
+    "gasUsedAboveIntrinsic": 9244,
     "logs": [
       {
         "topics": 1,
-        "dataBytes": 32
+        "dataBytes": 64
       }
     ],
     "events": [
       {
         "name": "IsAuthorizedRawResult",
         "args": {
+          "responseCode": "22",
           "result": true
         }
       }
@@ -24,14 +25,14 @@
       "status": "0x1",
       "error_message": null,
       "gas_limit": 2000000,
-      "gas_used": 8908,
-      "gas_consumed": 8908,
+      "gas_used": 9244,
+      "gas_consumed": 9244,
       "amount": 0,
       "call_result_bytes": 32,
       "logs": [
         {
           "topics": 1,
-          "dataBytes": 32
+          "dataBytes": 64
         }
       ]
     },
@@ -42,7 +43,7 @@
         "call_type": "CALL",
         "result_data_type": "OUTPUT",
         "gas": 2000000,
-        "gas_used": 8908,
+        "gas_used": 9244,
         "value": 0
       },
       {

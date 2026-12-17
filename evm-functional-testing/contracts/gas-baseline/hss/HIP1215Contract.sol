@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.10;
 
-import "./HederaScheduleService_HIP1215.sol";
-import "./HRC1215ScheduleFacade.sol";
+import "@hiero-ledger/hiero-contracts/schedule-service/HederaScheduleService.sol";
+import "@hiero-ledger/hiero-contracts/common/HederaResponseCodes.sol";
+import "@hiero-ledger/hiero-contracts/schedule-service/IHRC1215ScheduleFacade.sol";
 
-/// Copy of the HAPI baseline `HIP1215Contract` (hiero-consensus-node, gasbaseline). Each non-view function emits an
+/// Based on the HAPI baseline `HIP1215Contract` (hiero-consensus-node, gasbaseline), on the HederaScheduleService of
+/// the hiero-contracts package. Each non-view function emits an
 /// event with the response code and the result of the system contract, because the return data of a transaction is not
 /// in its receipt. The bytecode defines the baselines: do not share this contract with other tests.
-contract HIP1215Contract is HederaScheduleService_HIP1215 {
+contract HIP1215Contract is HederaScheduleService {
     event ScheduleCreated(int64 responseCode, address scheduleAddress);
     event ScheduleDeleted(int64 responseCode);
 
@@ -18,7 +20,7 @@ contract HIP1215Contract is HederaScheduleService_HIP1215 {
     external returns (int64 responseCode, address scheduleAddress) {
         uint256 expirySecond = block.timestamp + expiryShift;
         // callData bytes for calling 'hasScheduleCapacity' on 'expirySecond' + 10 minutes time
-        bytes memory hasScheduleCapacityBytes = abi.encodeWithSelector(IHederaScheduleService_HIP1215.hasScheduleCapacity.selector, expirySecond + 600, HAS_SCHEDULE_CAPACITY_GAS_LIMIT);
+        bytes memory hasScheduleCapacityBytes = abi.encodeWithSelector(IHRC1215.hasScheduleCapacity.selector, expirySecond + 600, HAS_SCHEDULE_CAPACITY_GAS_LIMIT);
         // schedule call
         (responseCode, scheduleAddress) = scheduleCall(HSS, expirySecond, SCHEDULE_GAS_LIMIT, 0, hasScheduleCapacityBytes);
         emit ScheduleCreated(responseCode, scheduleAddress);
@@ -30,7 +32,7 @@ contract HIP1215Contract is HederaScheduleService_HIP1215 {
     function scheduleCallWithPayerExample(address payer, uint256 expiryShift)
     external returns (int64 responseCode, address scheduleAddress) {
         uint256 expirySecond = block.timestamp + expiryShift;
-        bytes memory hasScheduleCapacityBytes = abi.encodeWithSelector(IHederaScheduleService_HIP1215.hasScheduleCapacity.selector, expirySecond + 600, HAS_SCHEDULE_CAPACITY_GAS_LIMIT);
+        bytes memory hasScheduleCapacityBytes = abi.encodeWithSelector(IHRC1215.hasScheduleCapacity.selector, expirySecond + 600, HAS_SCHEDULE_CAPACITY_GAS_LIMIT);
         (responseCode, scheduleAddress) = scheduleCallWithPayer(HSS, payer, expirySecond, SCHEDULE_GAS_LIMIT, 0, hasScheduleCapacityBytes);
         emit ScheduleCreated(responseCode, scheduleAddress);
         if (responseCode != HederaResponseCodes.SUCCESS) {
@@ -41,7 +43,7 @@ contract HIP1215Contract is HederaScheduleService_HIP1215 {
     function executeCallOnPayerSignatureExample(address payer, uint256 expiryShift)
     external returns (int64 responseCode, address scheduleAddress) {
         uint256 expirySecond = block.timestamp + expiryShift;
-        bytes memory hasScheduleCapacityBytes = abi.encodeWithSelector(IHederaScheduleService_HIP1215.hasScheduleCapacity.selector, expirySecond + 600, HAS_SCHEDULE_CAPACITY_GAS_LIMIT);
+        bytes memory hasScheduleCapacityBytes = abi.encodeWithSelector(IHRC1215.hasScheduleCapacity.selector, expirySecond + 600, HAS_SCHEDULE_CAPACITY_GAS_LIMIT);
         (responseCode, scheduleAddress) = executeCallOnPayerSignature(HSS, payer, expirySecond, SCHEDULE_GAS_LIMIT, 0, hasScheduleCapacityBytes);
         emit ScheduleCreated(responseCode, scheduleAddress);
         if (responseCode != HederaResponseCodes.SUCCESS) {

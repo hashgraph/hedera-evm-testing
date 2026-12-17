@@ -2,12 +2,12 @@
 pragma solidity >=0.4.9 <0.9.0;
 pragma experimental ABIEncoderV2;
 
-import "./HederaScheduleService.sol";
+import "@hiero-ledger/hiero-contracts/schedule-service/HederaScheduleService.sol";
 import "@hiero-ledger/hiero-contracts/common/HederaResponseCodes.sol";
 import "@hiero-ledger/hiero-contracts/token-service/IHederaTokenService.sol";
 import "@hiero-ledger/hiero-contracts/token-service/KeyHelper.sol";
 
-/// Copy of the HAPI baseline `HIP756Contract` (only the functions of the baseline), with an event for the result.
+/// Based on the HAPI baseline `HIP756Contract` (only the functions of the baseline), with an event for the result.
 contract HIP756Contract is HederaScheduleService, KeyHelper {
     event ScheduleCreated(int64 responseCode, address scheduleAddress);
 

@@ -2,10 +2,10 @@
 pragma solidity >=0.4.9 <0.9.0;
 pragma experimental ABIEncoderV2;
 
-import "./HederaScheduleService.sol";
+import "@hiero-ledger/hiero-contracts/schedule-service/HederaScheduleService.sol";
 import "@hiero-ledger/hiero-contracts/common/HederaResponseCodes.sol";
 
-/// Copy of the HAPI baseline `HRC755Contract`, with an event for each response code.
+/// Based on the HAPI baseline `HRC755Contract`, with an event for each response code.
 contract HRC755Contract is HederaScheduleService {
     event ScheduleAuthorized(int64 responseCode);
     event ScheduleSigned(int64 responseCode);
