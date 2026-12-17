@@ -155,11 +155,23 @@ default, and `local/application.properties` doesn't change them.
 | `hss/delete-schedule-proxy` | `deleteSchedule()` | `HIP1215Contract`, through the schedule address |
 | `hss/has-schedule-capacity` | `hasScheduleCapacity` | `HIP1215Contract.hasScheduleCapacityExample` |
 | `hss/authorize-schedule` | `authorizeSchedule` | `HRC755Contract.authorizeScheduleCall` |
-| `hss/sign-schedule` | `signSchedule(address,bytes)` | `HRC755Contract.signScheduleCall` (SDK setup: the signature map) |
+| `hss/sign-schedule` | `signSchedule(address,bytes)` | `HRC755Contract.signScheduleCall` (the payer, an ECDSA account, signs the schedule message with ethers) |
 | `hss/sign-schedule-proxy` | `signSchedule()` | the schedule address (IHRC755), sent by the account whose signature the schedule needs (SDK setup: the schedule) |
 | `hss/schedule-native` | `scheduleNative` | `HIP756Contract.scheduleCreateFT` |
 | `hss/get-scheduled-fungible-token-info` | `getScheduledCreateFungibleTokenInfo` | `GetScheduleInfo.getFungibleCreateTokenInfo` |
 | `hss/get-scheduled-non-fungible-token-info` | `getScheduledCreateNonFungibleTokenInfo` | `GetScheduleInfo.getNonFungibleCreateTokenInfo` |
+
+Setup notes (found while recording):
+
+- A payer of a schedule is a funded ECDSA account that has sent one transaction. The first transfer to a new address
+  creates a hollow account (no key yet), which the schedule functions don't accept.
+- The treasury and the auto renew account of a scheduled token create are SDK accounts (ED25519 key, no alias): the
+  token create doesn't accept the long-zero address of an account that has an alias, and every schedule gets accounts
+  of its own (an identical schedule is rejected).
+- `getScheduledCreate*TokenInfo` throws on the consensus node when the scheduled token create has no expiry, which is the
+  case of `HIP756Contract.scheduleCreateFT/NFT`. Their setup uses `scheduleCreateFTWithExpiry/NFTWithExpiry` (added to the
+  copy, not a function of the baseline). `scheduleNative` itself is pinned with the unchanged `scheduleCreateFT`.
+- Copied contracts whose name is also used by another test (`HIP1215Contract`) are loaded by their full path.
 
 ### HTS (`0x167`), all through the copied `HtsGasBaselineContract` unless the token address is named
 
