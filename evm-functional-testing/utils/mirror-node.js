@@ -56,6 +56,22 @@ class MirrorNode {
     }
 
     /**
+     * @param {string} transactionIdOrHash
+     * @returns the contract actions (`/contracts/results/{id}/actions`), including the system contract calls
+     */
+    getContractResultActions(transactionIdOrHash) {
+        return this.#fetch(`contracts/results/${transactionIdOrHash}/actions`);
+    }
+
+    /**
+     * @param {string} transactionId e.g. `0.0.2-1700000000-123456789`. Returns the parent and its child transactions.
+     * @returns
+     */
+    getTransaction(transactionId) {
+        return this.#fetch(`transactions/${transactionId}`);
+    }
+
+    /**
      * Lists the most recent contract results, newest first. Unlike
      * `getContractResults(hash)`, the listing also includes results of failed
      * EthereumTransactions (e.g. INVALID_SIGNATURE), for which the by-hash

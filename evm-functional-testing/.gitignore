@@ -18,3 +18,6 @@ abi/
 
 # WebStorm
 .idea
+
+# Gas baseline: actual snapshot written on a mismatch
+/test/gas-baseline/baselines/**/*.actual.json

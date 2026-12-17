@@ -62,8 +62,7 @@ sees through the standard JSON-RPC API, and what the mirror node shows for the s
   tokens and accounts in `before`, as the HAPI test classes do. Within a group, a function that changes state its record
   shows (the supply, freeze, KYC, pause, a pending airdrop) gets a token or a serial of its own, so the order of the
   tests doesn't matter and one failure doesn't hide the others.
-- **One sender.** All calls under test are sent from one ECDSA account created before the tests (funded by an hbar
-  transfer from the operator), so the sender is the same in every run.
+- **One sender.** All calls under test are sent from one ECDSA account (funded by an hbar transfer from the operator), so the sender is the same in every run. The key is `gasBaselineSenderKey` of the `solo` network in `hardhat.config.js`. Each test that needs a spender creates its own, so the tests don't share an allowance.
 
 ## What is pinned, per function
 
@@ -84,6 +83,14 @@ Only the standard Ethereum JSON-RPC API, through ethers:
   these calls is far above it.)
 - **Masked:** block numbers and hashes, transaction hashes, addresses, and the returned values that change from run to
   run (Exchange Rate conversions, PRNG bytes, addresses derived from keys).
+- **Fees and gas that vary are normalised**, so a rerun on the same or a new network gives the same snapshot:
+  - Fees are not pinned. The sender is charged the fee, so the transfers to the system accounts (0.0.1000 and below)
+    are dropped, and the same fee is added back to the sender's transfer. What is left is the value moved by the call.
+  - The action `gas` of the top call is the gas limit minus the intrinsic gas, so the intrinsic gas is added back. The `gas` of a nested call is masked: it is all but 1/64 of the gas left, which differs by 1 with the call data. Its `gas_used` is pinned.
+  - Addresses (contract, accounts, spenders) in events are masked, and every account or token id is masked.
+- **Setup that makes the call repeatable.** The call under test sees the same state on every run. A test that changes
+  state (an allowance, the automatic associations) starts from a new account (a new spender), or first sets the opposite
+  value (`setUnlimitedAutomaticAssociations(false)` before `true`), because the sender lives as long as the network.
 - **Not visible:** the gas of the system contract call alone and the child records (the MN check covers them). A change of the system contract gas still shows in `gasUsed − intrinsic gas`.
 
 ### MN check
@@ -109,7 +116,7 @@ Read from the mirror node after the call (wait with `Async.waitForCondition` unt
     of the receipt).
   - `checkMirrorNode(hash, baseline)`: uses `utils/mirror-node.js`, extended with `getContractResultActions(hash)` and
     `getTransaction(transactionId)`.
-- One baseline file per function, `test/gas-baseline/baselines/<area>/<function>.json`, with an `eth` part and an `mn`
+- One baseline file per function, `test/gas-baseline/baselines/<area>/<function>.json`, with an `eth` part and a `mirror_node`
   part, so a function has one snapshot to re-record.
 - `GAS_BASELINE_RECORD=true` writes the snapshot instead of comparing, as in the HAPI baseline.
 - On a mismatch it writes the actual snapshot next to the baseline (ignored by git) and fails with a diff.
@@ -322,7 +329,7 @@ unchanged code (`./test.sh solo start`, then
 
 ## Definition of done
 
-- Every row of the coverage tables has a test and a recorded baseline (`eth` and `mn` parts).
+- Every row of the coverage tables has a test and a recorded baseline (`eth` and `mirror_node` parts).
 - The baselines are recorded on unchanged consensus node code.
 - The final run of the whole suite is done by the issue owner.
 - The suite runs in CI (`evm-functional-testing.yaml`).
