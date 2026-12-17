@@ -1,0 +1,328 @@
+# Plan: EVM baseline function tests (issue 2)
+
+Issue: https://github.com/hiero-ledger/hiero-consensus-node/issues/28748
+
+ADR: System Contracts Gas Estimation Before Execution, Feature Slicing, SC team, issue 2: "EVM baseline: gas used are
+not changed". Before any production change, pin the exact `gasUsed` and the record contents of every system contract
+function (HAS/HSS/HTS/Exchange Rate/PRNG) with sufficient gas, including the `ClassicCreatesCall` tinybar surcharge.
+
+The HAPI baseline (issue 1, #28340, `hiero-consensus-node`, `com.hedera.services.bdd.suites.contract.gasbaseline`)
+already pins the consensus node records, including the insufficient-gas ones. This suite pins what an Ethereum client
+sees through the standard JSON-RPC API, and what the mirror node shows for the same call.
+
+## Ground rules
+
+- Function tests only, no negative or attack tests.
+- Each test sends a normal Ethereum transaction through the relay, with Hardhat/ethers, that reaches the target system
+  contract.
+- **Sufficient gas only.** The insufficient-gas outcome is pinned by the HAPI baseline (issue 1).
+- The baseline is recorded on unchanged consensus node code (the `CONSENSUS_NODE_VERSION` of
+  `.github/network-versions.env`, or a local build of `main` before issue 3).
+
+## Decisions
+
+- **Execution is plain Ethereum.** The call under test is a normal transaction sent with Hardhat/ethers through the
+  relay (an `EthereumTransaction` on the consensus node). No Hedera SDK and no Hedera-specific calls in the execution.
+- **The Hedera SDK is allowed for setup only:** for example an account with an ED25519 key, or the creation and
+  signatures of a schedule. Setup that can be done with ethers is done with ethers.
+- **Calls go through a contract or a facade (proxy) address, as in the HAPI baseline:**
+  - a calling contract that calls the system contract address (`0x167`, `0x16a`, `0x16b`, `0x168`, `0x169`)
+  - the token address (ERC-20, ERC-721, HRC-719, HRC-904)
+  - the account address (IHRC632, IHRC904)
+  - the schedule address (IHRC755)
+  - Direct calls from an EOA to a system contract address are not covered, the same as in the HAPI baseline.
+- **Views are sent as transactions.** A `view` function called with ethers becomes an `eth_call`. The mirror node
+  simulates that call itself, so it never reaches the consensus node and has no receipt or `gasUsed`. Views are sent with
+  `wrapper.fn.send(...)`, so they run on the consensus node like any other call.
+- **One test per function, with two checks of the same call** (see "What is pinned"):
+  - **ETH check:** only the standard Ethereum JSON-RPC API, through ethers.
+  - **MN check:** the mirror node REST API, for the fields only Hedera shows (the system contract action gas, the child
+    transactions).
+  - One transaction and one setup for both checks, so they can't disagree because of different state.
+
+  ```js
+  it("mintToken", async () => {
+    const tx = await wrapper.mintToken(token, 1, [], GAS_LIMIT_2_000_000);
+    await checkEth(tx, "hts/mint-token");          // standard JSON-RPC
+    await checkMirrorNode(tx.hash, "hts/mint-token"); // mirror node REST
+  });
+  ```
+- **One case per function:** a gas limit of 2,000,000 (`GAS_LIMIT_2_000_000` in `utils/constants.js`).
+  - The default `contracts.maxRefundPercentOfGasLimit` is 100, and `local/*.properties` don't override it, so
+    `gasUsed` is the real gas, not 80% of the limit.
+- **Calling contracts: copy the HAPI wrapper contracts** (`HtsGasBaselineContract`, and the HAS/HSS contracts of the
+  coverage table) into `contracts/gas-baseline/`, so the function list matches the HAPI coverage one to one.
+  - **Events:** each non-view function of the copied contracts emits an event with the response code and the result of
+    the system contract, because the return data of a transaction isn't in its receipt.
+  - Hardhat compiles them with the repository settings (solc 0.8.30, optimizer 500 runs, `cancun`), so the gas differs
+    from the HAPI baseline. That's expected: each suite has its own baseline.
+  - The bytecode defines the baselines, so these contracts aren't shared with other tests. A change of the compiler
+    settings in `hardhat.config.js` means re-recording.
+- **Setup per group, isolated tests.** Each `describe` (one per area of the coverage table) creates its contracts,
+  tokens and accounts in `before`, as the HAPI test classes do. Within a group, a function that changes state its record
+  shows (the supply, freeze, KYC, pause, a pending airdrop) gets a token or a serial of its own, so the order of the
+  tests doesn't matter and one failure doesn't hide the others.
+- **One sender.** All calls under test are sent from one ECDSA account created before the tests (funded by an hbar
+  transfer from the operator), so the sender is the same in every run.
+
+## What is pinned, per function
+
+### ETH check
+
+Only the standard Ethereum JSON-RPC API, through ethers:
+
+| Source | Fields |
+|---|---|
+| `eth_getTransactionReceipt` | `status`, `gasUsed − intrinsic gas` (see below), `type`, the number of `logs` and the sizes of their topics and data |
+| Events of the calling contract | The response code and the result the system contract returned |
+| `eth_getBalance` of the calling contract before and after the call | For `ClassicCreatesCall`: the value kept by the network (the tinybar surcharge), apart from the gas, which the sender pays |
+
+- **`gasUsed − intrinsic gas`.** The intrinsic gas is 21,000 plus 4 gas for each zero byte and 16 gas for each non-zero
+  byte of the call data. Token and account addresses in the call data change from run to run, so the raw `gasUsed`
+  does too. The harness computes the intrinsic gas from the transaction `data` and pins the rest, which is the gas of
+  the calling contract and the system contract. (The EIP-7623 call-data floor doesn't apply: the execution gas of
+  these calls is far above it.)
+- **Masked:** block numbers and hashes, transaction hashes, addresses, and the returned values that change from run to
+  run (Exchange Rate conversions, PRNG bytes, addresses derived from keys).
+- **Not visible:** the gas of the system contract call alone and the child records (the MN check covers them). A change of the system contract gas still shows in `gasUsed − intrinsic gas`.
+
+### MN check
+
+Read from the mirror node after the call (wait with `Async.waitForCondition` until the result is there):
+
+| Source | Fields |
+|---|---|
+| `GET /contracts/results/{hash}` | `result`, `status`, `error_message`, `gas_limit`, `gas_used`, `gas_consumed`, `amount`, the size of `call_result`, the number of `logs` and the sizes of their topics and data |
+| `GET /contracts/results/{hash}/actions` | Per action: `call_depth`, `call_operation_type`, `call_type`, `result_data_type`, `gas`, `gas_used`, `value`. The action to the system contract address pins its own `gas_used` directly. |
+| `GET /transactions/{transactionId}` | The parent and child transactions (`nonce` > 0): `name`, `result`, `transfers` amounts. For `ClassicCreatesCall` this shows the tinybar surcharge as a separate hbar transfer, apart from the gas. |
+
+- **Masked:** timestamps, hashes, transaction ids, entity ids and EVM addresses, fees (they depend on the gas price and
+  the exchange rate), and the returned values that change from run to run.
+- **Kept:** every gas value (`gas_used`, `gas_consumed`, the action `gas_used`), statuses, and the shape of the records.
+  `gas_used` includes the intrinsic gas, so it is pinned minus the intrinsic gas, as in the ETH check. The action
+  `gas_used` of the system contract is always kept as it is.
+
+## Harness
+
+- `test/gas-baseline/utils/gas-baseline.js` with two functions:
+  - `checkEth(tx, baseline)`: uses only `ethers` (`provider.getTransactionReceipt`, `provider.getBalance`, the events
+    of the receipt).
+  - `checkMirrorNode(hash, baseline)`: uses `utils/mirror-node.js`, extended with `getContractResultActions(hash)` and
+    `getTransaction(transactionId)`.
+- One baseline file per function, `test/gas-baseline/baselines/<area>/<function>.json`, with an `eth` part and an `mn`
+  part, so a function has one snapshot to re-record.
+- `GAS_BASELINE_RECORD=true` writes the snapshot instead of comparing, as in the HAPI baseline.
+- On a mismatch it writes the actual snapshot next to the baseline (ignored by git) and fails with a diff.
+
+## Coverage
+
+The same functions as the HAPI baseline (#28340). Baseline names are the HAPI ones. "SDK setup" marks the functions
+whose setup needs the Hedera SDK.
+
+### HAS (`0x16a`)
+
+| Baseline | Function | Called through |
+|---|---|---|
+| `has/is-authorized-raw-ecdsa` | `isAuthorizedRaw` | `HRC632Contract.isAuthorizedRawCall` (the sender signs with ethers) |
+| `has/is-authorized-ecdsa` | `isAuthorized` | `HRC632Contract.isAuthorizedCall` |
+| `has/hbar-allowance` | `hbarAllowance(owner,spender)` | `HRC632Contract.hbarAllowanceCall` |
+| `has/hbar-approve` | `hbarApprove(owner,spender,amount)` | `HRC632Contract.hbarApproveCall` |
+| `has/hbar-allowance-proxy` | `hbarAllowance(spender)` | the account address (IHRC632), sent by the account |
+| `has/hbar-approve-proxy` | `hbarApprove(spender,amount)` | the account address (IHRC632), sent by the account |
+| `has/get-evm-address-alias` | `getEvmAddressAlias` | `HRC632Contract.getEvmAddressAliasCall` |
+| `has/get-hedera-account-num-alias` | `getHederaAccountNumAlias` | `HRC632Contract.getHederaAccountNumAliasCall` |
+| `has/is-valid-alias` | `isValidAlias` | `HRC632Contract.isValidAliasCall` |
+| `has/set-unlimited-automatic-associations` | `setUnlimitedAutomaticAssociations` | the account address (IHRC904), sent by the account |
+
+### HSS (`0x16b`)
+
+The flags `contracts.systemContract.scheduleService.scheduleCall.enabled` and `scheduleNative.enabled` are `true` by
+default, and `local/application.properties` doesn't change them.
+
+| Baseline | Function | Called through |
+|---|---|---|
+| `hss/schedule-call` | `scheduleCall` | `HIP1215Contract.scheduleCallExample` |
+| `hss/schedule-call-with-payer` | `scheduleCallWithPayer` | `HIP1215Contract.scheduleCallWithPayerExample` |
+| `hss/execute-call-on-payer-signature` | `executeCallOnPayerSignature` | `HIP1215Contract.executeCallOnPayerSignatureExample` |
+| `hss/delete-schedule` | `deleteSchedule(address)` | `HIP1215Contract` |
+| `hss/delete-schedule-proxy` | `deleteSchedule()` | `HIP1215Contract`, through the schedule address |
+| `hss/has-schedule-capacity` | `hasScheduleCapacity` | `HIP1215Contract.hasScheduleCapacityExample` |
+| `hss/authorize-schedule` | `authorizeSchedule` | `HRC755Contract.authorizeScheduleCall` |
+| `hss/sign-schedule` | `signSchedule(address,bytes)` | `HRC755Contract.signScheduleCall` (SDK setup: the signature map) |
+| `hss/sign-schedule-proxy` | `signSchedule()` | the schedule address (IHRC755), sent by the account whose signature the schedule needs (SDK setup: the schedule) |
+| `hss/schedule-native` | `scheduleNative` | `HIP756Contract.scheduleCreateFT` |
+| `hss/get-scheduled-fungible-token-info` | `getScheduledCreateFungibleTokenInfo` | `GetScheduleInfo.getFungibleCreateTokenInfo` |
+| `hss/get-scheduled-non-fungible-token-info` | `getScheduledCreateNonFungibleTokenInfo` | `GetScheduleInfo.getNonFungibleCreateTokenInfo` |
+
+### HTS (`0x167`), all through the copied `HtsGasBaselineContract` unless the token address is named
+
+**Views** (sent as transactions):
+
+| Baseline | Function |
+|---|---|
+| `hts/views/is-token` | `isToken` |
+| `hts/views/get-token-type` | `getTokenType` |
+| `hts/views/get-token-info` | `getTokenInfo` |
+| `hts/views/get-fungible-token-info` | `getFungibleTokenInfo` |
+| `hts/views/get-non-fungible-token-info` | `getNonFungibleTokenInfo` |
+| `hts/views/get-token-custom-fees` | `getTokenCustomFees` |
+| `hts/views/get-token-default-freeze-status` | `getTokenDefaultFreezeStatus` |
+| `hts/views/get-token-default-kyc-status` | `getTokenDefaultKycStatus` |
+| `hts/views/get-token-expiry-info` | `getTokenExpiryInfo` |
+| `hts/views/get-token-key` | `getTokenKey` |
+| `hts/views/is-frozen` | `isFrozen` |
+| `hts/views/is-kyc` | `isKyc` |
+| `hts/views/allowance` | `allowance(token,owner,spender)` |
+| `hts/views/get-approved` | `getApproved(token,serial)` |
+| `hts/views/is-approved-for-all` | `isApprovedForAll(token,owner,operator)` |
+| `hts/views/erc20-name` | ERC-20 `name` (token address) |
+| `hts/views/erc20-symbol` | ERC-20 `symbol` (token address) |
+| `hts/views/erc20-decimals` | ERC-20 `decimals` (token address) |
+| `hts/views/erc20-total-supply` | ERC-20 `totalSupply` (token address) |
+| `hts/views/erc20-balance-of` | ERC-20 `balanceOf` (token address) |
+| `hts/views/erc20-allowance` | ERC-20 `allowance` (token address) |
+| `hts/views/erc721-owner-of` | ERC-721 `ownerOf` (token address) |
+| `hts/views/erc721-token-uri` | ERC-721 `tokenURI` (token address) |
+| `hts/views/erc721-get-approved` | ERC-721 `getApproved` (token address) |
+| `hts/views/erc721-is-approved-for-all` | ERC-721 `isApprovedForAll` (token address) |
+| `hts/views/hrc719-is-associated` | HRC-719 `isAssociated` (token address) |
+
+**Dispatching state changes:**
+
+| Baseline | Function |
+|---|---|
+| `hts/dispatch/mint-token` | `mintToken` (fungible) |
+| `hts/dispatch/mint-nft` | `mintToken` (NFT) |
+| `hts/dispatch/burn-token` | `burnToken` (fungible) |
+| `hts/dispatch/burn-nft` | `burnToken` (NFT) |
+| `hts/dispatch/associate-token` | `associateToken` |
+| `hts/dispatch/associate-tokens` | `associateTokens` |
+| `hts/dispatch/dissociate-token` | `dissociateToken` |
+| `hts/dispatch/dissociate-tokens` | `dissociateTokens` |
+| `hts/dispatch/hrc719-associate` | HRC-719 `associate` (token address) |
+| `hts/dispatch/hrc719-dissociate` | HRC-719 `dissociate` (token address) |
+| `hts/dispatch/approve` | `approve` |
+| `hts/dispatch/approve-nft` | `approveNFT` |
+| `hts/dispatch/set-approval-for-all` | `setApprovalForAll` |
+| `hts/dispatch/erc20-approve` | ERC-20 `approve` (token address) |
+| `hts/dispatch/erc721-approve` | ERC-721 `approve` (token address) |
+| `hts/dispatch/erc721-set-approval-for-all` | ERC-721 `setApprovalForAll` (token address) |
+| `hts/dispatch/wipe-token-account` | `wipeTokenAccount` |
+| `hts/dispatch/wipe-token-account-nft` | `wipeTokenAccountNFT` |
+| `hts/dispatch/freeze-token` | `freezeToken` |
+| `hts/dispatch/unfreeze-token` | `unfreezeToken` |
+| `hts/dispatch/grant-token-kyc` | `grantTokenKyc` |
+| `hts/dispatch/revoke-token-kyc` | `revokeTokenKyc` |
+| `hts/dispatch/pause-token` | `pauseToken` |
+| `hts/dispatch/unpause-token` | `unpauseToken` |
+| `hts/dispatch/delete-token` | `deleteToken` |
+| `hts/dispatch/update-token-info` | `updateTokenInfo` |
+| `hts/dispatch/update-token-expiry-info` | `updateTokenExpiryInfo` |
+| `hts/dispatch/update-token-keys` | `updateTokenKeys` |
+| `hts/dispatch/update-fungible-token-custom-fees` | `updateFungibleTokenCustomFees` |
+| `hts/dispatch/update-non-fungible-token-custom-fees` | `updateNonFungibleTokenCustomFees` |
+
+**Transfers:**
+
+| Baseline | Function |
+|---|---|
+| `hts/transfers/crypto-transfer` | `cryptoTransfer` (V1) |
+| `hts/transfers/crypto-transfer-v2` | `cryptoTransfer` (V2, with hbar) |
+| `hts/transfers/crypto-transfer-v2-lazy-creation` | `cryptoTransfer` (V2, hbar to a new address) |
+| `hts/transfers/transfer-tokens` | `transferTokens` |
+| `hts/transfers/transfer-token` | `transferToken` |
+| `hts/transfers/transfer-token-auto-association` | `transferToken` (receiver with free auto-associations) |
+| `hts/transfers/transfer-token-custom-fees` | `transferToken` (fixed hbar fee) |
+| `hts/transfers/transfer-token-lazy-creation` | `transferToken` (to a new address) |
+| `hts/transfers/transfer-nfts` | `transferNFTs` |
+| `hts/transfers/transfer-nft` | `transferNFT` |
+| `hts/transfers/transfer-nft-custom-fees` | `transferNFT` (fixed hbar fee) |
+| `hts/transfers/transfer-from` | `transferFrom` |
+| `hts/transfers/transfer-from-nft` | `transferFromNFT` |
+| `hts/transfers/erc20-transfer` | ERC-20 `transfer` (token address) |
+| `hts/transfers/erc20-transfer-auto-association` | ERC-20 `transfer` (receiver with free auto-associations) |
+| `hts/transfers/erc20-transfer-from` | ERC-20 `transferFrom` (token address) |
+| `hts/transfers/erc721-transfer-from` | ERC-721 `transferFrom` (token address) |
+| `hts/transfers/erc721-transfer-from-auto-association` | ERC-721 `transferFrom` (receiver with free auto-associations) |
+
+**Create** (`0x167` V1 selectors, payable; pins the surcharge):
+
+| Baseline | Function |
+|---|---|
+| `hts/create/create-fungible-token` | `createFungibleToken` |
+| `hts/create/create-fungible-token-with-custom-fees` | `createFungibleTokenWithCustomFees` |
+| `hts/create/create-non-fungible-token` | `createNonFungibleToken` |
+| `hts/create/create-non-fungible-token-with-custom-fees` | `createNonFungibleTokenWithCustomFees` |
+| `hts/create/create-fungible-token-insufficient-value` | `createFungibleToken` with too little value (preempted dispatch) |
+| `hts/create/create-fungible-token-key-selects-no-key` | `createFungibleToken` with a key that selects no key (preempted dispatch) |
+
+**Airdrops and redirect:**
+
+| Baseline | Function |
+|---|---|
+| `hts/airdrops/airdrop-token` | `airdropTokens` (fungible) |
+| `hts/airdrops/airdrop-nft` | `airdropTokens` (NFT) |
+| `hts/airdrops/airdrop-token-auto-association` | `airdropTokens` (receiver with free auto-associations) |
+| `hts/airdrops/cancel-airdrops` | `cancelAirdrops` |
+| `hts/airdrops/claim-airdrops` | `claimAirdrops` |
+| `hts/airdrops/reject-tokens` | `rejectTokens` |
+| `hts/airdrops/cancel-airdrop-ft` | HRC-904 `cancelAirdropFT` (token address) |
+| `hts/airdrops/cancel-airdrop-nft` | HRC-904 `cancelAirdropNFT` (token address) |
+| `hts/airdrops/claim-airdrop-ft` | HRC-904 `claimAirdropFT` (token address) |
+| `hts/airdrops/claim-airdrop-nft` | HRC-904 `claimAirdropNFT` (token address) |
+| `hts/airdrops/reject-token-ft` | HRC-904 `rejectTokenFT` (token address) |
+| `hts/airdrops/reject-token-nfts` | HRC-904 `rejectTokenNFTs` (token address) |
+| `hts/airdrops/redirect-for-token-name` | `redirectForToken` (call data of `name()`) |
+| `hts/airdrops/redirect-for-token-approve` | `redirectForToken` (call data of `approve`) |
+
+### Exchange Rate (`0x168`) and PRNG (`0x169`)
+
+| Baseline | Function | Called through |
+|---|---|---|
+| `exchange-rate/tinybars-to-tinycents` | `tinybarsToTinycents` | `ExchangeRatePrecompile.approxUsdValue` (sends 1 hbar) |
+| `exchange-rate/tinycents-to-tinybars` | `tinycentsToTinybars` | `ExchangeRatePrecompile.gatedAccess` (sends 1 hbar) |
+| `prng/get-pseudorandom-seed` | `getPseudorandomSeed` | `PrngSystemContract.getPseudorandomSeed` |
+
+### Facades named by the issue
+
+The issue lists the IHRC906 account facade and the IHRC1215 schedule facade. The HAPI baseline has no separate
+functions for them, so they map to rows above, and no new baselines are added:
+
+- IHRC906 (`hbarAllowance(spender)`, `hbarApprove(spender,amount)`) is `has/hbar-allowance-proxy` and
+  `has/hbar-approve-proxy`.
+- IHRC1215 (`deleteSchedule()` on the schedule address) is `hss/delete-schedule-proxy`.
+
+## Not covered
+
+- The insufficient-gas cases (pinned by the HAPI baseline).
+- The `0x16c` variants and the V2/V3 selectors (a separate backlog issue).
+- CLPR (`0x16e`) and the verifier contracts (`0x16f`, `0x170`, `0x171`, `0x173`).
+- PRNG and Exchange Rate called with a value (rejected before the system contract runs).
+
+## Resolved questions
+
+1. **`eth_estimateGas`: not pinned.** It runs the mirror node's own copy of the execution code, not the consensus
+   node's, so it doesn't show a change on the consensus node.
+2. **`gas_consumed` is pinned too**, as the issue asks, next to `gas_used`. The mirror node computes it, so a
+   difference can come from the mirror node, not only from the consensus node.
+3. **CI: added at the end.** Once all functions are recorded, the suite is added to `evm-functional-testing.yaml`.
+4. **No `debug_traceTransaction`.** The gas of the system contract alone is pinned by the MN check (the action
+   `gas_used`), so the relay debug API isn't enabled.
+
+## Order of work
+
+1. Harness, the sender, and HAS (start with `isAuthorizedRaw`).
+2. HSS.
+3. HTS: views, dispatching, transfers, create, airdrops and redirect.
+4. Exchange Rate and PRNG.
+
+For each area: copy the calling contracts (with events), write the `describe` with its setup, record the baselines on
+unchanged code (`./test.sh solo start`, then
+`GAS_BASELINE_RECORD=true npx hardhat test --network solo test/gas-baseline/...`), and tick the rows off.
+
+## Definition of done
+
+- Every row of the coverage tables has a test and a recorded baseline (`eth` and `mn` parts).
+- The baselines are recorded on unchanged consensus node code.
+- The final run of the whole suite is done by the issue owner.
+- The suite runs in CI (`evm-functional-testing.yaml`).
