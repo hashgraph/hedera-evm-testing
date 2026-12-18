@@ -1,0 +1,73 @@
+{
+  "eth": {
+    "status": 1,
+    "type": 2,
+    "gasUsedAboveIntrinsic": 711395,
+    "logs": [
+      {
+        "topics": 4,
+        "dataBytes": 0
+      }
+    ],
+    "events": [
+      {
+        "name": "unknown",
+        "topics": 4
+      }
+    ]
+  },
+  "mirror_node": {
+    "result": {
+      "result": "SUCCESS",
+      "status": "0x1",
+      "error_message": null,
+      "gas_limit": 2000000,
+      "gas_used": 711395,
+      "gas_consumed": 711395,
+      "amount": 0,
+      "call_result_bytes": 0,
+      "logs": [
+        {
+          "topics": 4,
+          "dataBytes": 0
+        }
+      ]
+    },
+    "actions": [
+      {
+        "call_depth": 0,
+        "call_operation_type": "CALL",
+        "call_type": "CALL",
+        "result_data_type": "OUTPUT",
+        "gas": 2000000,
+        "gas_used": 711395,
+        "value": 0
+      },
+      {
+        "call_depth": 1,
+        "call_operation_type": "CALL",
+        "call_type": "SYSTEM",
+        "result_data_type": "OUTPUT",
+        "gas": "<masked>",
+        "gas_used": 705424,
+        "value": 0
+      }
+    ],
+    "transactions": [
+      {
+        "nonce": 0,
+        "name": "ETHEREUMTRANSACTION",
+        "result": "SUCCESS",
+        "transfers": [],
+        "token_transfers": []
+      },
+      {
+        "nonce": 1,
+        "name": "CRYPTOAPPROVEALLOWANCE",
+        "result": "SUCCESS",
+        "transfers": [],
+        "token_transfers": []
+      }
+    ]
+  }
+}

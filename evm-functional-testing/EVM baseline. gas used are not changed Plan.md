@@ -175,6 +175,23 @@ Setup notes (found while recording):
 
 ### HTS (`0x167`), all through the copied `HtsGasBaselineContract` unless the token address is named
 
+HTS setup notes: the HAPI `HtsGasBaselineContract` is 31 KB, over the 24 KB code size limit, so it is split by group
+into `HtsViewsGasBaselineContract`, `HtsDispatchGasBaselineContract`, `HtsTransfersGasBaselineContract`,
+`HtsCreateGasBaselineContract` and `HtsAirdropsGasBaselineContract` (`contracts/gas-baseline/hts/`), with an event for
+every non-view function. They use the classic `IHederaTokenService` of the HAPI baseline, because the package one has other selectors for
+the same functions (`int64` instead of `uint64`/`uint32`, and the V2 `cryptoTransfer`), and this suite pins the classic
+(V1) selectors. Everything else comes from the dependencies: the V2-only functions (airdrops, `transferFrom`, the
+update of custom fees...) from the package `IHederaTokenService`, HRC-719 and HRC-904 from the package, and ERC-20 and
+ERC-721 from OpenZeppelin. Tokens are created with the SDK, with the operator as treasury and holder of every key
+(`utils/hts-fixtures.js`). Deploying a wrapper needs a 5,000,000 gas limit (code deposit).
+
+Dispatch setup notes: the wrapper contract is the key of the tokens (supply, freeze, KYC, pause, wipe, fee schedule),
+so its calls are signed by the contract. A key can only be changed to the contract if the token already has it, so
+a token is created with the operator's key, set up (mint, grant KYC, freeze...), then `useContractKeys` switches the
+key. A token that the contract updates or deletes has a threshold admin key (the operator or the contract). The custom
+fee collector is the operator by its alias address (an account with an alias is not taken by its long-zero address).
+The contract itself is the owner of what it approves and the account it associates.
+
 **Views** (sent as transactions):
 
 | Baseline | Function |

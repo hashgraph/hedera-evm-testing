@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: Apache-2.0
+const { ethers } = require("hardhat");
+const { GAS_LIMIT_2_000_000, GAS_LIMIT_5_000_000 } = require("../../utils/constants");
+const { createSDKClient } = require("../../utils/utils");
+const { checkEth, checkMirrorNode } = require("./utils/gas-baseline");
+const { createSender } = require("./utils/sender");
+const { HtsFixtures } = require("./utils/hts-fixtures");
+
+const ZERO_ADDRESS = ethers.ZeroAddress;
+const SUPPLY_KEY_TYPE = 0x10;
+
+// Functions of the HTS system contract that dispatch a transaction, called through the wrapper contract. The wrapper
+// is the key of the tokens (supply, freeze, KYC, pause, wipe, fee schedule, admin), so that its calls are signed by the
+// contract. Each function that changes the state its record shows gets a token of its own.
+describe("Gas baseline: HTS dispatching state changes (0x167)", () => {
+  let sender, sdkClient, hts, fixtures, feeCollector;
+  let holder; // an account that holds tokens of the tests that wipe, freeze, grant or revoke
+
+  before(async () => {
+    sender = await createSender();
+    sdkClient = await createSDKClient();
+    const factory = await ethers.getContractFactory("HtsDispatchGasBaselineContract", sender);
+    hts = await factory.deploy(GAS_LIMIT_5_000_000);
+    await hts.waitForDeployment();
+    fixtures = new HtsFixtures(sender, sdkClient).setContract(await hts.getAddress());
+    // the fee collector is the operator, which has an alias: the system contract takes the account by its alias
+    feeCollector = (await ethers.getSigners())[0].address;
+    holder = await fixtures.newAccount();
+  });
+
+  after(() => sdkClient?.close());
+
+  // The call under test is sent by the sender. The baseline is checked twice for the same call: ETH (JSON-RPC) and MN
+  // (mirror node).
+  async function check(fn, args, baseline) {
+    const tx = await hts[fn](...args, GAS_LIMIT_2_000_000);
+    await checkEth(tx, baseline, { contract: hts });
+    await checkMirrorNode(tx.hash, baseline, tx);
+  }
+
+  // The contract itself holds and approves tokens (it is the caller of the system contract)
+  const send = async (fn, ...args) => (await hts[fn](...args, GAS_LIMIT_2_000_000)).wait();
+  const contractAddress = () => hts.getAddress();
+  const associateContract = async (token) => send("associateTokenCall", await contractAddress(), token.address);
+
+  // ---------------------------------------------------------------- supply
+  it("mintToken (fungible)", async () => {
+    const token = await fixtures.createToken({ keys: ["admin", "supply"] });
+    await fixtures.useContractKeys(token, ["supply"]);
+    await check("mintTokenCall", [token.address, 10, []], "hts/dispatch/mint-token");
+  });
+
+  it("mintToken (NFT)", async () => {
+    const token = await fixtures.createToken({ nft: true, keys: ["admin", "supply"] });
+    await fixtures.useContractKeys(token, ["supply"]);
+    await check("mintTokenCall", [token.address, 0, [ethers.toUtf8Bytes("minted")]], "hts/dispatch/mint-nft");
+  });
+
+  it("burnToken (fungible)", async () => {
+    const token = await fixtures.createToken({ keys: ["admin", "supply"] });
+    await fixtures.useContractKeys(token, ["supply"]);
+    await check("burnTokenCall", [token.address, 10, []], "hts/dispatch/burn-token");
+  });
+
+  it("burnToken (NFT)", async () => {
+    const token = await fixtures.createToken({ nft: true, keys: ["admin", "supply"] });
+    await fixtures.mintNfts(token, 1);
+    await fixtures.useContractKeys(token, ["supply"]);
+    await check("burnTokenCall", [token.address, 0, [1]], "hts/dispatch/burn-nft");
+  });
+
+  // ---------------------------------------------------------------- association (of the contract)
+  it("associateToken", async () => {
+    const token = await fixtures.createToken({ keys: [] });
+    await check("associateTokenCall", [await contractAddress(), token.address], "hts/dispatch/associate-token");
+  });
+
+  it("associateTokens", async () => {
+    const tokens = [await fixtures.createToken({ keys: [] }), await fixtures.createToken({ keys: [] })];
+    await check(
+      "associateTokensCall",
+      [await contractAddress(), tokens.map((t) => t.address)],
+      "hts/dispatch/associate-tokens",
+    );
+  });
+
+  it("dissociateToken", async () => {
+    const token = await fixtures.createToken({ keys: [] });
+    await associateContract(token);
+    await check("dissociateTokenCall", [await contractAddress(), token.address], "hts/dispatch/dissociate-token");
+  });
+
+  it("dissociateTokens", async () => {
+    const tokens = [await fixtures.createToken({ keys: [] }), await fixtures.createToken({ keys: [] })];
+    const addresses = tokens.map((t) => t.address);
+    await send("associateTokensCall", await contractAddress(), addresses);
+    await check("dissociateTokensCall", [await contractAddress(), addresses], "hts/dispatch/dissociate-tokens");
+  });
+
+  it("HRC-719 associate", async () => {
+    const token = await fixtures.createToken({ keys: [] });
+    await check("hrc719AssociateCall", [token.address], "hts/dispatch/hrc719-associate");
+  });
+
+  it("HRC-719 dissociate", async () => {
+    const token = await fixtures.createToken({ keys: [] });
+    await associateContract(token);
+    await check("hrc719DissociateCall", [token.address], "hts/dispatch/hrc719-dissociate");
+  });
+
+  // ---------------------------------------------------------------- approvals (the contract is the owner)
+  describe("approvals", () => {
+    let ft, nft;
+
+    before(async () => {
+      ft = await fixtures.createToken({ keys: [] });
+      // the contract owns the serials 1 (approve NFT), 2 (ERC-721 approve) and 3
+      nft = await fixtures.createToken({ nft: true, keys: ["supply"] });
+      await fixtures.mintNfts(nft, 3);
+      await associateContract(ft);
+      await associateContract(nft);
+      for (const serial of [1, 2, 3]) {
+        await fixtures.transferNftToAddress(nft, await contractAddress(), serial);
+      }
+    });
+
+    it("approve", async () => {
+      await check("approveCall", [ft.address, await fixtures.newAddress(), 5], "hts/dispatch/approve");
+    });
+
+    it("approveNFT", async () => {
+      await check("approveNFTCall", [nft.address, await fixtures.newAddress(), 1], "hts/dispatch/approve-nft");
+    });
+
+    it("setApprovalForAll", async () => {
+      await check(
+        "setApprovalForAllCall",
+        [nft.address, await fixtures.newAddress(), true],
+        "hts/dispatch/set-approval-for-all",
+      );
+    });
+
+    it("ERC-20 approve", async () => {
+      await check("erc20ApproveCall", [ft.address, await fixtures.newAddress(), 6], "hts/dispatch/erc20-approve");
+    });
+
+    it("ERC-721 approve", async () => {
+      await check("erc721ApproveCall", [nft.address, await fixtures.newAddress(), 2], "hts/dispatch/erc721-approve");
+    });
+
+    it("ERC-721 setApprovalForAll", async () => {
+      await check(
+        "erc721SetApprovalForAllCall",
+        [nft.address, await fixtures.newAddress(), false],
+        "hts/dispatch/erc721-set-approval-for-all",
+      );
+    });
+  });
+
+  // ---------------------------------------------------------------- token management
+  // A token the holder is associated with (and has KYC and tokens of)
+  async function tokenWithHolder({ nft = false, keys }) {
+    const token = await fixtures.createToken({ nft, keys: ["admin", ...keys] });
+    await fixtures.associate(holder, token);
+    return token;
+  }
+
+  it("wipeTokenAccount", async () => {
+    const token = await tokenWithHolder({ keys: ["kyc", "wipe"] });
+    await fixtures.grantKyc(holder, token);
+    await fixtures.transferFt(token, holder, 100);
+    await fixtures.useContractKeys(token, ["wipe"]);
+    await check("wipeTokenAccountCall", [token.address, holder.address, 10], "hts/dispatch/wipe-token-account");
+  });
+
+  it("wipeTokenAccountNFT", async () => {
+    const token = await tokenWithHolder({ nft: true, keys: ["kyc", "supply", "wipe"] });
+    await fixtures.grantKyc(holder, token);
+    await fixtures.mintNfts(token, 1);
+    await fixtures.transferNft(token, holder, 1);
+    await fixtures.useContractKeys(token, ["wipe"]);
+    await check("wipeTokenAccountNFTCall", [token.address, holder.address, [1]], "hts/dispatch/wipe-token-account-nft");
+  });
+
+  it("freezeToken", async () => {
+    const token = await tokenWithHolder({ keys: ["freeze"] });
+    await fixtures.useContractKeys(token, ["freeze"]);
+    await check("freezeTokenCall", [token.address, holder.address], "hts/dispatch/freeze-token");
+  });
+
+  it("unfreezeToken", async () => {
+    const token = await tokenWithHolder({ keys: ["freeze"] });
+    await fixtures.freeze(token, holder);
+    await fixtures.useContractKeys(token, ["freeze"]);
+    await check("unfreezeTokenCall", [token.address, holder.address], "hts/dispatch/unfreeze-token");
+  });
+
+  it("grantTokenKyc", async () => {
+    const token = await tokenWithHolder({ keys: ["kyc"] });
+    await fixtures.useContractKeys(token, ["kyc"]);
+    await check("grantTokenKycCall", [token.address, holder.address], "hts/dispatch/grant-token-kyc");
+  });
+
+  it("revokeTokenKyc", async () => {
+    const token = await tokenWithHolder({ keys: ["kyc"] });
+    await fixtures.grantKyc(holder, token);
+    await fixtures.useContractKeys(token, ["kyc"]);
+    await check("revokeTokenKycCall", [token.address, holder.address], "hts/dispatch/revoke-token-kyc");
+  });
+
+  it("pauseToken", async () => {
+    const token = await fixtures.createToken({ keys: ["admin", "pause"] });
+    await fixtures.useContractKeys(token, ["pause"]);
+    await check("pauseTokenCall", [token.address], "hts/dispatch/pause-token");
+  });
+
+  it("unpauseToken", async () => {
+    const token = await fixtures.createToken({ keys: ["admin", "pause"] });
+    await fixtures.useContractKeys(token, ["pause"]);
+    // a paused token cannot be updated, so the contract (the pause key) pauses it after the update
+    await send("pauseTokenCall", token.address);
+    await check("unpauseTokenCall", [token.address], "hts/dispatch/unpause-token");
+  });
+
+  it("deleteToken", async () => {
+    const token = await fixtures.createToken({ keys: [], contractAdmin: true });
+    await check("deleteTokenCall", [token.address], "hts/dispatch/delete-token");
+  });
+
+  it("updateTokenInfo", async () => {
+    const token = await fixtures.createToken({ keys: [], contractAdmin: true });
+    // a zero treasury and expiry, and no keys, leave them unchanged
+    const tokenInfo = ["UpdatedName", "UPD", ZERO_ADDRESS, "updated memo", false, 0, false, [], [0, ZERO_ADDRESS, 0]];
+    await check("updateTokenInfoCall", [token.address, tokenInfo], "hts/dispatch/update-token-info");
+  });
+
+  it("updateTokenExpiryInfo", async () => {
+    const token = await fixtures.createToken({ keys: [], contractAdmin: true });
+    await check(
+      "updateTokenExpiryInfoCall",
+      [token.address, [HtsFixtures.laterExpirySecond(), ZERO_ADDRESS, 0]],
+      "hts/dispatch/update-token-expiry-info",
+    );
+  });
+
+  it("updateTokenKeys", async () => {
+    const token = await fixtures.createToken({ keys: ["supply"], contractAdmin: true });
+    // the new supply key is the calling contract, so no other signature is needed
+    const supplyKey = [SUPPLY_KEY_TYPE, [false, await contractAddress(), "0x", "0x", ZERO_ADDRESS]];
+    await check("updateTokenKeysCall", [token.address, [supplyKey]], "hts/dispatch/update-token-keys");
+  });
+
+  // custom fees, in the format of the update of the custom fees (the amounts are int64)
+  const fixedHbarFee = () => [1, ZERO_ADDRESS, true, false, feeCollector];
+
+  it("updateFungibleTokenCustomFees", async () => {
+    const token = await fixtures.createToken({ keys: ["admin", "feeSchedule"] });
+    await fixtures.useContractKeys(token, ["feeSchedule"]);
+    await check(
+      "updateFungibleTokenCustomFeesCall",
+      [token.address, [fixedHbarFee()], [[1, 100, 1, 10, false, feeCollector]]],
+      "hts/dispatch/update-fungible-token-custom-fees",
+    );
+  });
+
+  it("updateNonFungibleTokenCustomFees", async () => {
+    const token = await fixtures.createToken({ nft: true, keys: ["admin", "supply", "feeSchedule"] });
+    await fixtures.useContractKeys(token, ["feeSchedule"]);
+    await check(
+      "updateNonFungibleTokenCustomFeesCall",
+      [token.address, [fixedHbarFee()], [[1, 10, 0, ZERO_ADDRESS, false, feeCollector]]],
+      "hts/dispatch/update-non-fungible-token-custom-fees",
+    );
+  });
+});
