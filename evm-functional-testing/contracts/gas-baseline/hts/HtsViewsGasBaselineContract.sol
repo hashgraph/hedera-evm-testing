@@ -2,11 +2,10 @@
 pragma solidity >=0.6.0 <0.9.0;
 pragma experimental ABIEncoderV2;
 
-import "./IHederaTokenService.sol";
+import {IHederaTokenService} from "@hiero-ledger/hiero-contracts/token-service/IHederaTokenService.sol";
 import "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import "@openzeppelin/contracts/token/ERC721/extensions/IERC721Metadata.sol";
 import "@hiero-ledger/hiero-contracts/token-service/IHRC719.sol";
-import {IHederaTokenService as IHederaTokenServiceV2} from "@hiero-ledger/hiero-contracts/token-service/IHederaTokenService.sol";
 
 /**
  * Based on the HAPI baseline `HtsGasBaselineContract` (hiero-consensus-node, gasbaseline), split by function group so
@@ -54,7 +53,7 @@ contract HtsViewsGasBaselineContract {
         external
         returns (int64 responseCode, address approved)
     {
-        (responseCode, approved) = IHederaTokenServiceV2(address(0x167)).getApproved(token, serialNumber);
+        (responseCode, approved) = IHederaTokenService(address(0x167)).getApproved(token, serialNumber);
         emit GetApprovedResult(responseCode, approved);
     }
     function isApprovedForAllCall(address token, address owner, address operator)

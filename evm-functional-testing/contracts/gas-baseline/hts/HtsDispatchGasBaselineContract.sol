@@ -2,11 +2,10 @@
 pragma solidity >=0.6.0 <0.9.0;
 pragma experimental ABIEncoderV2;
 
-import "./IHederaTokenService.sol";
+import {IHederaTokenService} from "@hiero-ledger/hiero-contracts/token-service/IHederaTokenService.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 import "@hiero-ledger/hiero-contracts/token-service/IHRC719.sol";
-import {IHederaTokenService as IHederaTokenServiceV2} from "@hiero-ledger/hiero-contracts/token-service/IHederaTokenService.sol";
 
 /**
  * Based on the HAPI baseline `HtsGasBaselineContract` (hiero-consensus-node, gasbaseline), split by function group so
@@ -18,8 +17,8 @@ import {IHederaTokenService as IHederaTokenServiceV2} from "@hiero-ledger/hiero-
 contract HtsDispatchGasBaselineContract {
     IHederaTokenService private constant HTS = IHederaTokenService(address(0x167));
 
-    event MintTokenResult(int64 responseCode, uint64 newTotalSupply, int64[] serialNumbers);
-    event BurnTokenResult(int64 responseCode, uint64 newTotalSupply);
+    event MintTokenResult(int64 responseCode, int64 newTotalSupply, int64[] serialNumbers);
+    event BurnTokenResult(int64 responseCode, int64 newTotalSupply);
     event AssociateTokenResult(int64 responseCode);
     event DissociateTokenResult(int64 responseCode);
     event AssociateTokensResult(int64 responseCode);
@@ -45,16 +44,16 @@ contract HtsDispatchGasBaselineContract {
     event UpdateTokenExpiryInfoResult(int64 responseCode);
     event UpdateTokenKeysResult(int64 responseCode);
 
-    function mintTokenCall(address token, uint64 amount, bytes[] memory metadata)
+    function mintTokenCall(address token, int64 amount, bytes[] memory metadata)
         external
-        returns (int64 responseCode, uint64 newTotalSupply, int64[] memory serialNumbers)
+        returns (int64 responseCode, int64 newTotalSupply, int64[] memory serialNumbers)
     {
         (responseCode, newTotalSupply, serialNumbers) = HTS.mintToken(token, amount, metadata);
         emit MintTokenResult(responseCode, newTotalSupply, serialNumbers);
     }
-    function burnTokenCall(address token, uint64 amount, int64[] memory serialNumbers)
+    function burnTokenCall(address token, int64 amount, int64[] memory serialNumbers)
         external
-        returns (int64 responseCode, uint64 newTotalSupply)
+        returns (int64 responseCode, int64 newTotalSupply)
     {
         (responseCode, newTotalSupply) = HTS.burnToken(token, amount, serialNumbers);
         emit BurnTokenResult(responseCode, newTotalSupply);
@@ -85,18 +84,18 @@ contract HtsDispatchGasBaselineContract {
     }
     function updateFungibleTokenCustomFeesCall(
         address token,
-        IHederaTokenServiceV2.FixedFee[] memory fixedFees,
-        IHederaTokenServiceV2.FractionalFee[] memory fractionalFees
+        IHederaTokenService.FixedFee[] memory fixedFees,
+        IHederaTokenService.FractionalFee[] memory fractionalFees
     ) external returns (int64 responseCode) {
-        responseCode = IHederaTokenServiceV2(address(0x167)).updateFungibleTokenCustomFees(token, fixedFees, fractionalFees);
+        responseCode = IHederaTokenService(address(0x167)).updateFungibleTokenCustomFees(token, fixedFees, fractionalFees);
         emit UpdateFungibleTokenCustomFeesResult(responseCode);
     }
     function updateNonFungibleTokenCustomFeesCall(
         address token,
-        IHederaTokenServiceV2.FixedFee[] memory fixedFees,
-        IHederaTokenServiceV2.RoyaltyFee[] memory royaltyFees
+        IHederaTokenService.FixedFee[] memory fixedFees,
+        IHederaTokenService.RoyaltyFee[] memory royaltyFees
     ) external returns (int64 responseCode) {
-        responseCode = IHederaTokenServiceV2(address(0x167)).updateNonFungibleTokenCustomFees(token, fixedFees, royaltyFees);
+        responseCode = IHederaTokenService(address(0x167)).updateNonFungibleTokenCustomFees(token, fixedFees, royaltyFees);
         emit UpdateNonFungibleTokenCustomFeesResult(responseCode);
     }
     function approveCall(address token, address spender, uint256 amount) external returns (int64 responseCode) {
@@ -107,7 +106,7 @@ contract HtsDispatchGasBaselineContract {
         external
         returns (int64 responseCode)
     {
-        responseCode = IHederaTokenServiceV2(address(HTS)).approveNFT(token, approved, serialNumber);
+        responseCode = IHederaTokenService(address(HTS)).approveNFT(token, approved, serialNumber);
         emit ApproveNFTResult(responseCode);
     }
     function setApprovalForAllCall(address token, address operator, bool approved)
@@ -151,7 +150,7 @@ contract HtsDispatchGasBaselineContract {
         responseCode = HTS.unpauseToken(token);
         emit UnpauseTokenResult(responseCode);
     }
-    function wipeTokenAccountCall(address token, address account, uint32 amount) external returns (int64 responseCode) {
+    function wipeTokenAccountCall(address token, address account, int64 amount) external returns (int64 responseCode) {
         responseCode = HTS.wipeTokenAccount(token, account, amount);
         emit WipeTokenAccountResult(responseCode);
     }

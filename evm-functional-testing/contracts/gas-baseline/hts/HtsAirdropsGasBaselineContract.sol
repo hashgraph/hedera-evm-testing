@@ -2,9 +2,8 @@
 pragma solidity >=0.6.0 <0.9.0;
 pragma experimental ABIEncoderV2;
 
-import "./IHederaTokenService.sol";
+import {IHederaTokenService} from "@hiero-ledger/hiero-contracts/token-service/IHederaTokenService.sol";
 import "@hiero-ledger/hiero-contracts/token-service/IHRC904TokenFacade.sol";
-import {IHederaTokenService as IHederaTokenServiceV2} from "@hiero-ledger/hiero-contracts/token-service/IHederaTokenService.sol";
 
 /**
  * Based on the HAPI baseline `HtsGasBaselineContract` (hiero-consensus-node, gasbaseline), split by function group so
@@ -28,32 +27,32 @@ contract HtsAirdropsGasBaselineContract {
     event RejectTokenNFTsResult(int64 responseCode);
     event RedirectForTokenResult(bytes result);
 
-    function airdropTokensCall(IHederaTokenServiceV2.TokenTransferList[] memory tokenTransfers)
+    function airdropTokensCall(IHederaTokenService.TokenTransferList[] memory tokenTransfers)
         external
         returns (int64 responseCode)
     {
-        responseCode = IHederaTokenServiceV2(address(HTS)).airdropTokens(tokenTransfers);
+        responseCode = IHederaTokenService(address(HTS)).airdropTokens(tokenTransfers);
         emit AirdropTokensResult(responseCode);
     }
-    function cancelAirdropsCall(IHederaTokenServiceV2.PendingAirdrop[] memory pendingAirdrops)
+    function cancelAirdropsCall(IHederaTokenService.PendingAirdrop[] memory pendingAirdrops)
         external
         returns (int64 responseCode)
     {
-        responseCode = IHederaTokenServiceV2(address(HTS)).cancelAirdrops(pendingAirdrops);
+        responseCode = IHederaTokenService(address(HTS)).cancelAirdrops(pendingAirdrops);
         emit CancelAirdropsResult(responseCode);
     }
-    function claimAirdropsCall(IHederaTokenServiceV2.PendingAirdrop[] memory pendingAirdrops)
+    function claimAirdropsCall(IHederaTokenService.PendingAirdrop[] memory pendingAirdrops)
         external
         returns (int64 responseCode)
     {
-        responseCode = IHederaTokenServiceV2(address(HTS)).claimAirdrops(pendingAirdrops);
+        responseCode = IHederaTokenService(address(HTS)).claimAirdrops(pendingAirdrops);
         emit ClaimAirdropsResult(responseCode);
     }
-    function rejectTokensCall(address rejectingAddress, address[] memory ftTokens, IHederaTokenServiceV2.NftID[] memory nftIds)
+    function rejectTokensCall(address rejectingAddress, address[] memory ftTokens, IHederaTokenService.NftID[] memory nftIds)
         external
         returns (int64 responseCode)
     {
-        responseCode = IHederaTokenServiceV2(address(HTS)).rejectTokens(rejectingAddress, ftTokens, nftIds);
+        responseCode = IHederaTokenService(address(HTS)).rejectTokens(rejectingAddress, ftTokens, nftIds);
         emit RejectTokensResult(responseCode);
     }
     function cancelAirdropFTCall(address token, address receiver) external returns (int64 responseCode) {

@@ -2,10 +2,16 @@
 pragma solidity >=0.6.0 <0.9.0;
 pragma experimental ABIEncoderV2;
 
-import "./IHederaTokenService.sol";
+import {IHederaTokenService} from "@hiero-ledger/hiero-contracts/token-service/IHederaTokenService.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC721/IERC721.sol";
-import {IHederaTokenService as IHederaTokenServiceV2} from "@hiero-ledger/hiero-contracts/token-service/IHederaTokenService.sol";
+
+/// The classic `cryptoTransfer(TokenTransferList[])` is not in the package interface, which has only the V2 form.
+interface IClassicCryptoTransfer {
+    function cryptoTransfer(IHederaTokenService.TokenTransferList[] memory tokenTransfers)
+        external
+        returns (int64 responseCode);
+}
 
 /**
  * Based on the HAPI baseline `HtsGasBaselineContract` (hiero-consensus-node, gasbaseline), split by function group so
@@ -32,14 +38,14 @@ contract HtsTransfersGasBaselineContract {
         external
         returns (int64 responseCode)
     {
-        responseCode = HTS.cryptoTransfer(tokenTransfers);
+        responseCode = IClassicCryptoTransfer(address(HTS)).cryptoTransfer(tokenTransfers);
         emit CryptoTransferResult(responseCode);
     }
     function cryptoTransferV2Call(
-        IHederaTokenServiceV2.TransferList memory transferList,
-        IHederaTokenServiceV2.TokenTransferList[] memory tokenTransfers
+        IHederaTokenService.TransferList memory transferList,
+        IHederaTokenService.TokenTransferList[] memory tokenTransfers
     ) external returns (int64 responseCode) {
-        responseCode = IHederaTokenServiceV2(address(HTS)).cryptoTransfer(transferList, tokenTransfers);
+        responseCode = HTS.cryptoTransfer(transferList, tokenTransfers);
         emit CryptoTransferV2Result(responseCode);
     }
     function transferTokensCall(address token, address[] memory accountIds, int64[] memory amounts)
@@ -76,14 +82,14 @@ contract HtsTransfersGasBaselineContract {
         external
         returns (int64 responseCode)
     {
-        responseCode = IHederaTokenServiceV2(address(HTS)).transferFrom(token, from, to, amount);
+        responseCode = IHederaTokenService(address(HTS)).transferFrom(token, from, to, amount);
         emit TransferFromResult(responseCode);
     }
     function transferFromNFTCall(address token, address from, address to, uint256 serialNumber)
         external
         returns (int64 responseCode)
     {
-        responseCode = IHederaTokenServiceV2(address(HTS)).transferFromNFT(token, from, to, serialNumber);
+        responseCode = IHederaTokenService(address(HTS)).transferFromNFT(token, from, to, serialNumber);
         emit TransferFromNFTResult(responseCode);
     }
     function erc20TransferCall(address token, address to, uint256 amount) external returns (bool result) {

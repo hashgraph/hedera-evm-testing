@@ -2,7 +2,7 @@
 pragma solidity >=0.6.0 <0.9.0;
 pragma experimental ABIEncoderV2;
 
-import "./IHederaTokenService.sol";
+import {IHederaTokenService} from "@hiero-ledger/hiero-contracts/token-service/IHederaTokenService.sol";
 
 
 /**
@@ -22,16 +22,16 @@ contract HtsCreateGasBaselineContract {
 
     function createFungibleTokenCall(
         IHederaTokenService.HederaToken memory token,
-        uint256 initialTotalSupply,
-        uint256 decimals
+        int64 initialTotalSupply,
+        int32 decimals
     ) external payable returns (int64 responseCode, address tokenAddress) {
         (responseCode, tokenAddress) = HTS.createFungibleToken{value: msg.value}(token, initialTotalSupply, decimals);
         emit CreateFungibleTokenResult(responseCode, tokenAddress);
     }
     function createFungibleTokenWithCustomFeesCall(
         IHederaTokenService.HederaToken memory token,
-        uint256 initialTotalSupply,
-        uint256 decimals,
+        int64 initialTotalSupply,
+        int32 decimals,
         IHederaTokenService.FixedFee[] memory fixedFees,
         IHederaTokenService.FractionalFee[] memory fractionalFees
     ) external payable returns (int64 responseCode, address tokenAddress) {

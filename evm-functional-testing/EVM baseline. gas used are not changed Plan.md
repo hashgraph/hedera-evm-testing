@@ -173,16 +173,17 @@ Setup notes (found while recording):
   copy, not a function of the baseline). `scheduleNative` itself is pinned with the unchanged `scheduleCreateFT`.
 - Copied contracts whose name is also used by another test (`HIP1215Contract`) are loaded by their full path.
 
-### HTS (`0x167`), all through the copied `HtsGasBaselineContract` unless the token address is named
+### HTS (`0x167`), all through the `HtsGasBaselineContract` wrappers unless the token address is named
 
 HTS setup notes: the HAPI `HtsGasBaselineContract` is 31 KB, over the 24 KB code size limit, so it is split by group
 into `HtsViewsGasBaselineContract`, `HtsDispatchGasBaselineContract`, `HtsTransfersGasBaselineContract`,
 `HtsCreateGasBaselineContract` and `HtsAirdropsGasBaselineContract` (`contracts/gas-baseline/hts/`), with an event for
-every non-view function. They use the classic `IHederaTokenService` of the HAPI baseline, because the package one has other selectors for
-the same functions (`int64` instead of `uint64`/`uint32`, and the V2 `cryptoTransfer`), and this suite pins the classic
-(V1) selectors. Everything else comes from the dependencies: the V2-only functions (airdrops, `transferFrom`, the
-update of custom fees...) from the package `IHederaTokenService`, HRC-719 and HRC-904 from the package, and ERC-20 and
-ERC-721 from OpenZeppelin. Tokens are created with the SDK, with the operator as treasury and holder of every key
+every non-view function. Every interface comes from the dependencies, so the suite tests what users compile against:
+`IHederaTokenService` (the types are `int64`/`int32`, and `cryptoTransfer` is the V2 form), HRC-719 and HRC-904 from
+`@hiero-ledger/hiero-contracts`, and ERC-20 and ERC-721 from OpenZeppelin. The one exception is the classic
+`cryptoTransfer(TokenTransferList[])`, which the package does not have: `IClassicCryptoTransfer`, a one-function
+interface inside `HtsTransfersGasBaselineContract`, keeps that selector pinned (row `hts/transfers/crypto-transfer`).
+Tokens are created with the SDK, with the operator as treasury and holder of every key
 (`utils/hts-fixtures.js`). Deploying a wrapper needs a 5,000,000 gas limit (code deposit).
 
 Dispatch setup notes: the wrapper contract is the key of the tokens (supply, freeze, KYC, pause, wipe, fee schedule),

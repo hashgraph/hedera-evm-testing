@@ -2,7 +2,7 @@
   "eth": {
     "status": 1,
     "type": 2,
-    "gasUsedAboveIntrinsic": 291243,
+    "gasUsedAboveIntrinsic": 291042,
     "logs": [
       {
         "topics": 1,
@@ -28,8 +28,8 @@
       "status": "0x1",
       "error_message": null,
       "gas_limit": 2000000,
-      "gas_used": 291243,
-      "gas_consumed": 291243,
+      "gas_used": 291042,
+      "gas_consumed": 291042,
       "amount": 0,
       "call_result_bytes": 160,
       "logs": [
@@ -46,7 +46,7 @@
         "call_type": "CALL",
         "result_data_type": "OUTPUT",
         "gas": 2000000,
-        "gas_used": 291243,
+        "gas_used": 291042,
         "value": 0
       },
       {
