@@ -15,6 +15,11 @@ import "@hiero-ledger/hiero-contracts/token-service/IHRC904TokenFacade.sol";
 contract HtsAirdropsGasBaselineContract {
     IHederaTokenService private constant HTS = IHederaTokenService(address(0x167));
 
+    /// Setup only, not a baseline: the contract associates itself with a token it holds
+    function associateSetupCall(address token) external {
+        HTS.associateToken(address(this), token);
+    }
+
     event AirdropTokensResult(int64 responseCode);
     event CancelAirdropsResult(int64 responseCode);
     event ClaimAirdropsResult(int64 responseCode);

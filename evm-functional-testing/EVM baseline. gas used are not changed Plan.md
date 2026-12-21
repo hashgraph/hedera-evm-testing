@@ -186,7 +186,31 @@ interface inside `HtsTransfersGasBaselineContract`, keeps that selector pinned (
 Tokens are created with the SDK, with the operator as treasury and holder of every key
 (`utils/hts-fixtures.js`). Deploying a wrapper needs a 5,000,000 gas limit (code deposit).
 
-Dispatch setup notes: the wrapper contract is the key of the tokens (supply, freeze, KYC, pause, wipe, fee schedule),
+Transfers setup notes: the wrapper contract is the sender of the tokens and the spender of the allowances. It associates
+itself with each token through the setup-only `associateSetupCall`, and holds 10 hbar for the custom fees and the V2
+transfers of hbar. Every test has tokens of its own and a receiver of its own: an SDK account (no alias, the key of
+the operator) already associated with the token, or with unlimited auto-associations for the `auto-association` rows, or
+a new random address for the `lazy-creation` rows. The owners of the `transfer-from` rows are SDK accounts that
+approve the contract (taken by its number, from the mirror node). The classic `cryptoTransfer` has its own structs
+without `isApproval` (`IClassicCryptoTransfer`), so the classic selector is the one that is pinned.
+
+Create setup notes: the wrapper contract is the treasury, the supply key and the auto renew account of the new token (no
+expiry second), and each call sends 30 hbar (0 for `insufficient-value`). The ETH check pins `extra.keptTinybars`: the
+value sent minus the change of the balance of the contract (`eth_getBalance` before and after), which is the surcharge
+the network keeps (about 1 hbar, 2 hbar with custom fees; 0 when the dispatch is preempted). The surcharge goes to a
+system account, so the MN check does not show it separately: it shows the rest of the value as the hbar transfer from
+the sender to the contract. `create-fungible-token-insufficient-value` ends with `INSUFFICIENT_TX_FEE` and
+`create-fungible-token-key-selects-no-key` with `INVALID_KEY_ENCODING`, as the rows intend.
+
+Airdrops setup notes: the wrapper contract sends, cancels, claims and rejects, and holds 50 hbar for the fee of the airdrops it
+sends. A contract deployed by ethers has unlimited automatic associations, so an airdrop to it is delivered at once and
+there is nothing to claim: this wrapper is created with the SDK (`ContractCreateFlow`, 0 automatic associations). Each test has
+a token of its own (rejecting a fungible token rejects the whole balance) and a receiver of its own (an SDK account without
+free auto-associations, so that the airdrop stays pending). The airdrops that the contract claims are sent by the
+operator before the contract is associated with the token, and the contract is the sender of the ones it cancels. The token of
+`redirect-for-token-name` has a fixed name, because the result of `name()` is in the event.
+
+Token management setup notes: the wrapper contract is the key of the tokens (supply, freeze, KYC, pause, wipe, fee schedule),
 so its calls are signed by the contract. A key can only be changed to the contract if the token already has it, so
 a token is created with the operator's key, set up (mint, grant KYC, freeze...), then `useContractKeys` switches the
 key. A token that the contract updates or deletes has a threshold admin key (the operator or the contract). The custom
@@ -224,40 +248,40 @@ The contract itself is the owner of what it approves and the account it associat
 | `hts/views/erc721-is-approved-for-all` | ERC-721 `isApprovedForAll` (token address) |
 | `hts/views/hrc719-is-associated` | HRC-719 `isAssociated` (token address) |
 
-**Dispatching state changes:**
+**Supply, approvals and token management (`hts/token-management/`, the `hts/dispatch/` of the HAPI baseline):**
 
 | Baseline | Function |
 |---|---|
-| `hts/dispatch/mint-token` | `mintToken` (fungible) |
-| `hts/dispatch/mint-nft` | `mintToken` (NFT) |
-| `hts/dispatch/burn-token` | `burnToken` (fungible) |
-| `hts/dispatch/burn-nft` | `burnToken` (NFT) |
-| `hts/dispatch/associate-token` | `associateToken` |
-| `hts/dispatch/associate-tokens` | `associateTokens` |
-| `hts/dispatch/dissociate-token` | `dissociateToken` |
-| `hts/dispatch/dissociate-tokens` | `dissociateTokens` |
-| `hts/dispatch/hrc719-associate` | HRC-719 `associate` (token address) |
-| `hts/dispatch/hrc719-dissociate` | HRC-719 `dissociate` (token address) |
-| `hts/dispatch/approve` | `approve` |
-| `hts/dispatch/approve-nft` | `approveNFT` |
-| `hts/dispatch/set-approval-for-all` | `setApprovalForAll` |
-| `hts/dispatch/erc20-approve` | ERC-20 `approve` (token address) |
-| `hts/dispatch/erc721-approve` | ERC-721 `approve` (token address) |
-| `hts/dispatch/erc721-set-approval-for-all` | ERC-721 `setApprovalForAll` (token address) |
-| `hts/dispatch/wipe-token-account` | `wipeTokenAccount` |
-| `hts/dispatch/wipe-token-account-nft` | `wipeTokenAccountNFT` |
-| `hts/dispatch/freeze-token` | `freezeToken` |
-| `hts/dispatch/unfreeze-token` | `unfreezeToken` |
-| `hts/dispatch/grant-token-kyc` | `grantTokenKyc` |
-| `hts/dispatch/revoke-token-kyc` | `revokeTokenKyc` |
-| `hts/dispatch/pause-token` | `pauseToken` |
-| `hts/dispatch/unpause-token` | `unpauseToken` |
-| `hts/dispatch/delete-token` | `deleteToken` |
-| `hts/dispatch/update-token-info` | `updateTokenInfo` |
-| `hts/dispatch/update-token-expiry-info` | `updateTokenExpiryInfo` |
-| `hts/dispatch/update-token-keys` | `updateTokenKeys` |
-| `hts/dispatch/update-fungible-token-custom-fees` | `updateFungibleTokenCustomFees` |
-| `hts/dispatch/update-non-fungible-token-custom-fees` | `updateNonFungibleTokenCustomFees` |
+| `hts/token-management/mint-token` | `mintToken` (fungible) |
+| `hts/token-management/mint-nft` | `mintToken` (NFT) |
+| `hts/token-management/burn-token` | `burnToken` (fungible) |
+| `hts/token-management/burn-nft` | `burnToken` (NFT) |
+| `hts/token-management/associate-token` | `associateToken` |
+| `hts/token-management/associate-tokens` | `associateTokens` |
+| `hts/token-management/dissociate-token` | `dissociateToken` |
+| `hts/token-management/dissociate-tokens` | `dissociateTokens` |
+| `hts/token-management/hrc719-associate` | HRC-719 `associate` (token address) |
+| `hts/token-management/hrc719-dissociate` | HRC-719 `dissociate` (token address) |
+| `hts/token-management/approve` | `approve` |
+| `hts/token-management/approve-nft` | `approveNFT` |
+| `hts/token-management/set-approval-for-all` | `setApprovalForAll` |
+| `hts/token-management/erc20-approve` | ERC-20 `approve` (token address) |
+| `hts/token-management/erc721-approve` | ERC-721 `approve` (token address) |
+| `hts/token-management/erc721-set-approval-for-all` | ERC-721 `setApprovalForAll` (token address) |
+| `hts/token-management/wipe-token-account` | `wipeTokenAccount` |
+| `hts/token-management/wipe-token-account-nft` | `wipeTokenAccountNFT` |
+| `hts/token-management/freeze-token` | `freezeToken` |
+| `hts/token-management/unfreeze-token` | `unfreezeToken` |
+| `hts/token-management/grant-token-kyc` | `grantTokenKyc` |
+| `hts/token-management/revoke-token-kyc` | `revokeTokenKyc` |
+| `hts/token-management/pause-token` | `pauseToken` |
+| `hts/token-management/unpause-token` | `unpauseToken` |
+| `hts/token-management/delete-token` | `deleteToken` |
+| `hts/token-management/update-token-info` | `updateTokenInfo` |
+| `hts/token-management/update-token-expiry-info` | `updateTokenExpiryInfo` |
+| `hts/token-management/update-token-keys` | `updateTokenKeys` |
+| `hts/token-management/update-fungible-token-custom-fees` | `updateFungibleTokenCustomFees` |
+| `hts/token-management/update-non-fungible-token-custom-fees` | `updateNonFungibleTokenCustomFees` |
 
 **Transfers:**
 
@@ -350,7 +374,7 @@ functions for them, so they map to rows above, and no new baselines are added:
 
 1. Harness, the sender, and HAS (start with `isAuthorizedRaw`).
 2. HSS.
-3. HTS: views, dispatching, transfers, create, airdrops and redirect.
+3. HTS: views, token management, transfers, create, airdrops and redirect.
 4. Exchange Rate and PRNG.
 
 For each area: copy the calling contracts (with events), write the `describe` with its setup, record the baselines on

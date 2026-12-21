@@ -104,9 +104,10 @@ function decodeEvents(receipt, contract, masked) {
  * @param tx the response of the call under test (`await contract.fn(..., GAS_LIMIT_2_000_000)`)
  * @param {string} baseline e.g. `has/is-authorized-raw-ecdsa`
  * @param {{contract?: import("ethers").Contract, masked?: string[]}} options `contract` decodes the events,
- *   `masked` lists the event values that change from run to run (`"EventName.arg"`)
+ *   `masked` lists the event values that change from run to run (`"EventName.arg"`), `extra` is pinned as it is (e.g.
+ *   the tinybars a `ClassicCreatesCall` keeps, from the balance of the contract before and after the call)
  */
-async function checkEth(tx, baseline, { contract, masked = [] } = {}) {
+async function checkEth(tx, baseline, { contract, masked = [], extra } = {}) {
   const receipt = await tx.wait();
   const snapshot = {
     status: receipt.status,
@@ -118,6 +119,7 @@ async function checkEth(tx, baseline, { contract, masked = [] } = {}) {
     })),
     events: decodeEvents(receipt, contract, masked),
   };
+  if (extra !== undefined) snapshot.extra = extra;
   pin(baseline, "eth", snapshot);
 }
 

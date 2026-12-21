@@ -1,0 +1,93 @@
+{
+  "eth": {
+    "status": 1,
+    "type": 2,
+    "gasUsedAboveIntrinsic": 712599,
+    "logs": [
+      {
+        "topics": 1,
+        "dataBytes": 32
+      }
+    ],
+    "events": [
+      {
+        "name": "CryptoTransferV2Result",
+        "args": {
+          "responseCode": "22"
+        }
+      }
+    ]
+  },
+  "mirror_node": {
+    "result": {
+      "result": "SUCCESS",
+      "status": "0x1",
+      "error_message": null,
+      "gas_limit": 2000000,
+      "gas_used": 712599,
+      "gas_consumed": 712599,
+      "amount": 0,
+      "call_result_bytes": 32,
+      "logs": [
+        {
+          "topics": 1,
+          "dataBytes": 32
+        }
+      ]
+    },
+    "actions": [
+      {
+        "call_depth": 0,
+        "call_operation_type": "CALL",
+        "call_type": "CALL",
+        "result_data_type": "OUTPUT",
+        "gas": 2000000,
+        "gas_used": 712599,
+        "value": 0
+      },
+      {
+        "call_depth": 1,
+        "call_operation_type": "CALL",
+        "call_type": "SYSTEM",
+        "result_data_type": "OUTPUT",
+        "gas": "<masked>",
+        "gas_used": 705706,
+        "value": 0
+      }
+    ],
+    "transactions": [
+      {
+        "nonce": 0,
+        "name": "ETHEREUMTRANSACTION",
+        "result": "SUCCESS",
+        "transfers": [],
+        "token_transfers": []
+      },
+      {
+        "nonce": 1,
+        "name": "CRYPTOCREATEACCOUNT",
+        "result": "SUCCESS",
+        "transfers": [],
+        "token_transfers": []
+      },
+      {
+        "nonce": 2,
+        "name": "CRYPTOTRANSFER",
+        "result": "SUCCESS",
+        "transfers": [
+          {
+            "account": "<masked>",
+            "amount": -1,
+            "is_approval": false
+          },
+          {
+            "account": "<masked>",
+            "amount": 1,
+            "is_approval": false
+          }
+        ],
+        "token_transfers": []
+      }
+    ]
+  }
+}

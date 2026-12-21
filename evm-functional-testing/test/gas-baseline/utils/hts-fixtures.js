@@ -5,7 +5,13 @@
 // operator of the SDK client is the treasury and holds every key of the tokens.
 const { ethers } = require("hardhat");
 const {
+  AccountAllowanceApproveTransaction,
+  AccountCreateTransaction,
   AccountId,
+  CustomFixedFee,
+  Hbar,
+  TokenAirdropTransaction,
+  TokenAssociateTransaction,
   ContractId,
   KeyList,
   Timestamp,
@@ -54,6 +60,7 @@ class HtsFixtures {
 
   /** The contract that is the key of the tokens (a wrapper contract): a call of it is signed by the contract. */
   setContract(address) {
+    this.contractAddress = address;
     this.contractId = ContractId.fromEvmAddress(0, 0, address);
     return this;
   }
@@ -98,10 +105,12 @@ class HtsFixtures {
     contractAdmin = false,
     freezeDefault = false,
     customFees = [],
+    // a name that a call returns (`name()`) is fixed, the others have a counter in it
+    name,
   } = {}) {
     const n = counter++;
     const tx = new TokenCreateTransaction()
-      .setTokenName(`GasBaseline${nft ? "Nft" : "Ft"}${n}`)
+      .setTokenName(name ?? `GasBaseline${nft ? "Nft" : "Ft"}${n}`)
       .setTokenSymbol(nft ? "GBN" : "GBF")
       .setTreasuryAccountId(this.treasury)
       .setTokenType(nft ? TokenType.NonFungibleUnique : TokenType.FungibleCommon)
@@ -183,6 +192,82 @@ class HtsFixtures {
     await (
       await new TransferTransaction().addNftTransfer(token.tokenId, serial, this.treasury, accountId).execute(this.sdk)
     ).getReceipt(this.sdk);
+  }
+
+  /** A custom fee of tinybars that the sender of every transfer pays, to the operator. */
+  hbarFee(tinybars = 1) {
+    return new CustomFixedFee().setHbarAmount(Hbar.fromTinybars(tinybars)).setFeeCollectorAccountId(this.treasury);
+  }
+
+  /**
+   * A new account without an alias, with the key of the operator, associated with the tokens. It is taken by its
+   * long-zero address. `autoAssociations` -1 is unlimited (a token is associated by the transfer).
+   */
+  async newSdkAccount({ tokens = [], autoAssociations = 0 } = {}) {
+    const { accountId } = await (
+      await new AccountCreateTransaction()
+        .setKeyWithoutAlias(this.key)
+        .setInitialBalance(new Hbar(1))
+        .setMaxAutomaticTokenAssociations(autoAssociations)
+        .execute(this.sdk)
+    ).getReceipt(this.sdk);
+    if (tokens.length) {
+      await (
+        await new TokenAssociateTransaction()
+          .setAccountId(accountId)
+          .setTokenIds(tokens.map((t) => t.tokenId))
+          .execute(this.sdk)
+      ).getReceipt(this.sdk);
+    }
+    return { accountId, address: `0x${accountId.toSolidityAddress()}` };
+  }
+
+  /** hbar to a contract (or an account) by its address */
+  async fundHbar(address, hbar) {
+    await (
+      await new TransferTransaction()
+        .addHbarTransfer(this.treasury, new Hbar(-hbar))
+        .addHbarTransfer(AccountId.fromEvmAddress(0, 0, address), new Hbar(hbar))
+        .execute(this.sdk)
+    ).getReceipt(this.sdk);
+  }
+
+  /** Fungible tokens from the treasury to a contract or to an account of `newSdkAccount` */
+  async transferFtTo(token, target, amount) {
+    const to = target.accountId ?? AccountId.fromEvmAddress(0, 0, target);
+    await (
+      await new TransferTransaction()
+        .addTokenTransfer(token.tokenId, this.treasury, -amount)
+        .addTokenTransfer(token.tokenId, to, amount)
+        .execute(this.sdk)
+    ).getReceipt(this.sdk);
+  }
+
+  /** An NFT from the treasury to a contract or to an account of `newSdkAccount` */
+  async transferNftTo(token, target, serial) {
+    const to = target.accountId ?? AccountId.fromEvmAddress(0, 0, target);
+    await (
+      await new TransferTransaction().addNftTransfer(token.tokenId, serial, this.treasury, to).execute(this.sdk)
+    ).getReceipt(this.sdk);
+  }
+
+  /** An airdrop from the treasury (the operator) of 10 units of the token, or of the serial, to a contract or an account */
+  async airdropTo(token, target, { serial } = {}) {
+    const to = target.accountId ?? AccountId.fromEvmAddress(0, 0, target);
+    const tx = new TokenAirdropTransaction();
+    if (serial) tx.addNftTransfer(token.tokenId, serial, this.treasury, to);
+    else tx.addTokenTransfer(token.tokenId, this.treasury, -10).addTokenTransfer(token.tokenId, to, 10);
+    await (await tx.execute(this.sdk)).getReceipt(this.sdk);
+  }
+
+  /** The contract can spend the fungible tokens, or all the NFTs, of an account of `newSdkAccount` */
+  async approveContract(owner, token, { amount, allSerials = false }) {
+    // the spender is the contract by its number (the mirror node has it)
+    const spender = await this.accountId(this.contractAddress);
+    const tx = new AccountAllowanceApproveTransaction();
+    if (allSerials) tx.approveTokenNftAllowanceAllSerials(token.tokenId, owner.accountId, spender);
+    else tx.approveTokenAllowance(token.tokenId, owner.accountId, spender, amount);
+    await (await tx.execute(this.sdk)).getReceipt(this.sdk);
   }
 
   erc20(token, wallet) {

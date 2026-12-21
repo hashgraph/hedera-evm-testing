@@ -6,11 +6,27 @@ import {IHederaTokenService} from "@hiero-ledger/hiero-contracts/token-service/I
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 
-/// The classic `cryptoTransfer(TokenTransferList[])` is not in the package interface, which has only the V2 form.
+/// The classic `cryptoTransfer(TokenTransferList[])`: the package interface has only the V2 form, and the classic one has
+/// structs without `isApproval`, so it has types of its own.
 interface IClassicCryptoTransfer {
-    function cryptoTransfer(IHederaTokenService.TokenTransferList[] memory tokenTransfers)
-        external
-        returns (int64 responseCode);
+    struct AccountAmount {
+        address accountID;
+        int64 amount;
+    }
+
+    struct NftTransfer {
+        address senderAccountID;
+        address receiverAccountID;
+        int64 serialNumber;
+    }
+
+    struct TokenTransferList {
+        address token;
+        AccountAmount[] transfers;
+        NftTransfer[] nftTransfers;
+    }
+
+    function cryptoTransfer(TokenTransferList[] memory tokenTransfers) external returns (int64 responseCode);
 }
 
 /**
@@ -23,6 +39,11 @@ interface IClassicCryptoTransfer {
 contract HtsTransfersGasBaselineContract {
     IHederaTokenService private constant HTS = IHederaTokenService(address(0x167));
 
+    /// Setup only, not a baseline: the contract associates itself with a token it sends
+    function associateSetupCall(address token) external {
+        HTS.associateToken(address(this), token);
+    }
+
     event CryptoTransferResult(int64 responseCode);
     event CryptoTransferV2Result(int64 responseCode);
     event TransferTokensResult(int64 responseCode);
@@ -34,7 +55,7 @@ contract HtsTransfersGasBaselineContract {
     event Erc20TransferResult(bool result);
     event Erc20TransferFromResult(bool result);
 
-    function cryptoTransferCall(IHederaTokenService.TokenTransferList[] memory tokenTransfers)
+    function cryptoTransferCall(IClassicCryptoTransfer.TokenTransferList[] memory tokenTransfers)
         external
         returns (int64 responseCode)
     {
