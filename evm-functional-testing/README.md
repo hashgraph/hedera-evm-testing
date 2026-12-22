@@ -27,6 +27,7 @@ The folder contains:
 - [HTS Transfer events](docs/hts/transfer-events.md)
 - [EIP-2930 Access List](docs/hts/transfer-events.md)
 - [Hash migration (SHA-384 to SHA-256)](docs/hash-migration/hash-migration.md)
+- [Gas baseline of the system contracts](docs/gas-baseline/gas-baseline.md)
 
 ## Run tests
 

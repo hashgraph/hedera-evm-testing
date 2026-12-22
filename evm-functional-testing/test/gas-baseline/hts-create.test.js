@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 const { ethers } = require("hardhat");
-const { GAS_LIMIT_2_000_000, GAS_LIMIT_5_000_000 } = require("../../utils/constants");
-const { checkEth, checkMirrorNode } = require("./utils/gas-baseline");
+const { GAS_LIMIT_2_000_000 } = require("../../utils/constants");
+const { check: checkTx, deploy } = require("./utils/gas-baseline");
 const { createSender } = require("./utils/sender");
 
 const ZERO_ADDRESS = ethers.ZeroAddress;
@@ -20,9 +20,7 @@ describe("Gas baseline: HTS token creation (0x167)", () => {
 
   before(async () => {
     sender = await createSender();
-    const factory = await ethers.getContractFactory("HtsCreateGasBaselineContract", sender);
-    hts = await factory.deploy(GAS_LIMIT_5_000_000);
-    await hts.waitForDeployment();
+    hts = await deploy("HtsCreateGasBaselineContract", sender);
     contractAddress = await hts.getAddress();
   });
 
@@ -35,8 +33,11 @@ describe("Gas baseline: HTS token creation (0x167)", () => {
     const after = await ethers.provider.getBalance(contractAddress, receipt.blockNumber);
     // what the network keeps of the value, in tinybars
     const keptTinybars = (value - (after - before)) / WEI_PER_TINYBAR;
-    await checkEth(tx, baseline, { contract: hts, masked: eventTokenAddresses, extra: { keptTinybars } });
-    await checkMirrorNode(tx.hash, baseline, tx);
+    await checkTx(tx, baseline, {
+      contract: hts,
+      masked: eventTokenAddresses,
+      extra: { keptTinybars },
+    });
   }
   // the address of the new token changes from run to run
   const eventTokenAddresses = [

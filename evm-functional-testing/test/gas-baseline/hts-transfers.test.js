@@ -2,7 +2,7 @@
 const { ethers } = require("hardhat");
 const { GAS_LIMIT_2_000_000, GAS_LIMIT_5_000_000 } = require("../../utils/constants");
 const { createSDKClient } = require("../../utils/utils");
-const { checkEth, checkMirrorNode } = require("./utils/gas-baseline");
+const { checkCall, deploy } = require("./utils/gas-baseline");
 const { createSender } = require("./utils/sender");
 const { HtsFixtures } = require("./utils/hts-fixtures");
 
@@ -16,9 +16,7 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
   before(async () => {
     sender = await createSender();
     sdkClient = await createSDKClient();
-    const factory = await ethers.getContractFactory("HtsTransfersGasBaselineContract", sender);
-    hts = await factory.deploy(GAS_LIMIT_5_000_000);
-    await hts.waitForDeployment();
+    hts = await deploy("HtsTransfersGasBaselineContract", sender);
     contractAddress = await hts.getAddress();
     fixtures = new HtsFixtures(sender, sdkClient).setContract(contractAddress);
     // the hbar of the custom fees and of the V2 transfers of hbar
@@ -27,65 +25,86 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
 
   after(() => sdkClient?.close());
 
-  // The call under test is sent by the sender. The baseline is checked twice for the same call: ETH (JSON-RPC) and MN
-  // (mirror node).
-  async function check(fn, args, baseline) {
-    const tx = await hts[fn](...args, GAS_LIMIT_2_000_000);
-    await checkEth(tx, baseline, { contract: hts });
-    await checkMirrorNode(tx.hash, baseline, tx);
-  }
-
-  // A token that the contract holds (and is associated with): fungible, or NFT with the serials 1..serials
-  async function contractToken({ nft = false, customFees = [], serials = 1 } = {}) {
-    const token = await fixtures.createToken({ nft, keys: nft ? ["supply"] : [], customFees });
-    await (await hts.associateSetupCall(token.address, GAS_LIMIT_2_000_000)).wait();
-    if (nft) {
-      await fixtures.mintNfts(token, serials);
-      for (let serial = 1; serial <= serials; serial++) await fixtures.transferNftTo(token, contractAddress, serial);
-    } else {
-      await fixtures.transferFtTo(token, contractAddress, 1000);
-    }
-    return token;
-  }
-
   const receiverOf = (token) => fixtures.newSdkAccount({ tokens: [token] });
   const autoReceiver = () => fixtures.newSdkAccount({ autoAssociations: -1 });
 
   // The V1 (classic) lists have no `isApproval`, the V2 lists have it
-  const ftList = (token, from, to, amount) => [[token.address, [[from, -amount], [to, amount]], []]];
-  const ftListV2 = (token, from, to, amount) => [[token.address, [[from, -amount, false], [to, amount, false]], []]];
+  const ftList = (token, from, to, amount) => [
+    [
+      token.address,
+      [
+        [from, -amount],
+        [to, amount],
+      ],
+      [],
+    ],
+  ];
+  const ftListV2 = (token, from, to, amount) => [
+    [
+      token.address,
+      [
+        [from, -amount, false],
+        [to, amount, false],
+      ],
+      [],
+    ],
+  ];
 
   // ---------------------------------------------------------------- cryptoTransfer
   it("cryptoTransfer (V1)", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const receiver = await receiverOf(token);
-    await check("cryptoTransferCall", [ftList(token, contractAddress, receiver.address, 5)], "hts/transfers/crypto-transfer");
+    await checkCall(
+      hts,
+      "cryptoTransferCall",
+      [ftList(token, contractAddress, receiver.address, 5)],
+      "hts/transfers/crypto-transfer",
+    );
   });
 
   it("cryptoTransfer (V2, with hbar)", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const receiver = await receiverOf(token);
-    await check(
+    await checkCall(
+      hts,
       "cryptoTransferV2Call",
-      [[[[contractAddress, -1, false], [receiver.address, 1, false]]], ftListV2(token, contractAddress, receiver.address, 5)],
+      [
+        [
+          [
+            [contractAddress, -1, false],
+            [receiver.address, 1, false],
+          ],
+        ],
+        ftListV2(token, contractAddress, receiver.address, 5),
+      ],
       "hts/transfers/crypto-transfer-v2",
     );
   });
 
   it("cryptoTransfer (V2, hbar to a new address)", async () => {
     const newAddress = ethers.Wallet.createRandom().address;
-    await check(
+    await checkCall(
+      hts,
       "cryptoTransferV2Call",
-      [[[[contractAddress, -1, false], [newAddress, 1, false]]], []],
+      [
+        [
+          [
+            [contractAddress, -1, false],
+            [newAddress, 1, false],
+          ],
+        ],
+        [],
+      ],
       "hts/transfers/crypto-transfer-v2-lazy-creation",
     );
   });
 
   // ---------------------------------------------------------------- fungible
   it("transferTokens", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const receiver = await receiverOf(token);
-    await check(
+    await checkCall(
+      hts,
       "transferTokensCall",
       [token.address, [contractAddress, receiver.address], [-5, 5]],
       "hts/transfers/transfer-tokens",
@@ -93,15 +112,21 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
   });
 
   it("transferToken", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const receiver = await receiverOf(token);
-    await check("transferTokenCall", [token.address, contractAddress, receiver.address, 5], "hts/transfers/transfer-token");
+    await checkCall(
+      hts,
+      "transferTokenCall",
+      [token.address, contractAddress, receiver.address, 5],
+      "hts/transfers/transfer-token",
+    );
   });
 
   it("transferToken (receiver with free auto-associations)", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const receiver = await autoReceiver();
-    await check(
+    await checkCall(
+      hts,
       "transferTokenCall",
       [token.address, contractAddress, receiver.address, 5],
       "hts/transfers/transfer-token-auto-association",
@@ -109,9 +134,12 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
   });
 
   it("transferToken (fixed hbar fee)", async () => {
-    const token = await contractToken({ customFees: [fixtures.hbarFee()] });
+    const token = await fixtures.contractToken(hts, {
+      customFees: [fixtures.hbarFee()],
+    });
     const receiver = await receiverOf(token);
-    await check(
+    await checkCall(
+      hts,
       "transferTokenCall",
       [token.address, contractAddress, receiver.address, 5],
       "hts/transfers/transfer-token-custom-fees",
@@ -119,9 +147,10 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
   });
 
   it("transferToken (to a new address)", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const newAddress = ethers.Wallet.createRandom().address;
-    await check(
+    await checkCall(
+      hts,
       "transferTokenCall",
       [token.address, contractAddress, newAddress, 5],
       "hts/transfers/transfer-token-lazy-creation",
@@ -130,9 +159,10 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
 
   // ---------------------------------------------------------------- NFT
   it("transferNFTs", async () => {
-    const token = await contractToken({ nft: true });
+    const token = await fixtures.contractToken(hts, { nft: true });
     const receiver = await receiverOf(token);
-    await check(
+    await checkCall(
+      hts,
       "transferNFTsCall",
       [token.address, [contractAddress], [receiver.address], [1]],
       "hts/transfers/transfer-nfts",
@@ -140,15 +170,24 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
   });
 
   it("transferNFT", async () => {
-    const token = await contractToken({ nft: true });
+    const token = await fixtures.contractToken(hts, { nft: true });
     const receiver = await receiverOf(token);
-    await check("transferNFTCall", [token.address, contractAddress, receiver.address, 1], "hts/transfers/transfer-nft");
+    await checkCall(
+      hts,
+      "transferNFTCall",
+      [token.address, contractAddress, receiver.address, 1],
+      "hts/transfers/transfer-nft",
+    );
   });
 
   it("transferNFT (fixed hbar fee)", async () => {
-    const token = await contractToken({ nft: true, customFees: [fixtures.hbarFee()] });
+    const token = await fixtures.contractToken(hts, {
+      nft: true,
+      customFees: [fixtures.hbarFee()],
+    });
     const receiver = await receiverOf(token);
-    await check(
+    await checkCall(
+      hts,
       "transferNFTCall",
       [token.address, contractAddress, receiver.address, 1],
       "hts/transfers/transfer-nft-custom-fees",
@@ -174,14 +213,20 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
     const token = await fixtures.createToken({ keys: [] });
     const owner = await ownerOf(token);
     const receiver = await receiverOf(token);
-    await check("transferFromCall", [token.address, owner.address, receiver.address, 5], "hts/transfers/transfer-from");
+    await checkCall(
+      hts,
+      "transferFromCall",
+      [token.address, owner.address, receiver.address, 5],
+      "hts/transfers/transfer-from",
+    );
   });
 
   it("transferFromNFT", async () => {
     const token = await fixtures.createToken({ nft: true, keys: ["supply"] });
     const owner = await ownerOf(token, { nft: true });
     const receiver = await receiverOf(token);
-    await check(
+    await checkCall(
+      hts,
       "transferFromNFTCall",
       [token.address, owner.address, receiver.address, 1],
       "hts/transfers/transfer-from-nft",
@@ -190,15 +235,16 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
 
   // ---------------------------------------------------------------- ERC-20 and ERC-721 (at the token address)
   it("ERC-20 transfer", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const receiver = await receiverOf(token);
-    await check("erc20TransferCall", [token.address, receiver.address, 5], "hts/transfers/erc20-transfer");
+    await checkCall(hts, "erc20TransferCall", [token.address, receiver.address, 5], "hts/transfers/erc20-transfer");
   });
 
   it("ERC-20 transfer (receiver with free auto-associations)", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const receiver = await autoReceiver();
-    await check(
+    await checkCall(
+      hts,
       "erc20TransferCall",
       [token.address, receiver.address, 5],
       "hts/transfers/erc20-transfer-auto-association",
@@ -209,7 +255,8 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
     const token = await fixtures.createToken({ keys: [] });
     const owner = await ownerOf(token);
     const receiver = await receiverOf(token);
-    await check(
+    await checkCall(
+      hts,
       "erc20TransferFromCall",
       [token.address, owner.address, receiver.address, 5],
       "hts/transfers/erc20-transfer-from",
@@ -217,9 +264,10 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
   });
 
   it("ERC-721 transferFrom", async () => {
-    const token = await contractToken({ nft: true });
+    const token = await fixtures.contractToken(hts, { nft: true });
     const receiver = await receiverOf(token);
-    await check(
+    await checkCall(
+      hts,
       "erc721TransferFromCall",
       [token.address, contractAddress, receiver.address, 1],
       "hts/transfers/erc721-transfer-from",
@@ -227,9 +275,10 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
   });
 
   it("ERC-721 transferFrom (receiver with free auto-associations)", async () => {
-    const token = await contractToken({ nft: true });
+    const token = await fixtures.contractToken(hts, { nft: true });
     const receiver = await autoReceiver();
-    await check(
+    await checkCall(
+      hts,
       "erc721TransferFromCall",
       [token.address, contractAddress, receiver.address, 1],
       "hts/transfers/erc721-transfer-from-auto-association",

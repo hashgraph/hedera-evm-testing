@@ -109,7 +109,7 @@ Read from the mirror node after the call (wait with `Async.waitForCondition` unt
   `gas_used` includes the intrinsic gas, so it is pinned minus the intrinsic gas, as in the ETH check. The action
   `gas_used` of the system contract is always kept as it is.
 
-## Harness
+## q1,
 
 - `test/gas-baseline/utils/gas-baseline.js` with two functions:
   - `checkEth(tx, baseline)`: uses only `ethers` (`provider.getTransactionReceipt`, `provider.getBalance`, the events
@@ -176,7 +176,7 @@ Setup notes (found while recording):
 ### HTS (`0x167`), all through the `HtsGasBaselineContract` wrappers unless the token address is named
 
 HTS setup notes: the HAPI `HtsGasBaselineContract` is 31 KB, over the 24 KB code size limit, so it is split by group
-into `HtsViewsGasBaselineContract`, `HtsDispatchGasBaselineContract`, `HtsTransfersGasBaselineContract`,
+into `HtsViewsGasBaselineContract`, `HtsTokenManagementGasBaselineContract`, `HtsTransfersGasBaselineContract`,
 `HtsCreateGasBaselineContract` and `HtsAirdropsGasBaselineContract` (`contracts/gas-baseline/hts/`), with an event for
 every non-view function. Every interface comes from the dependencies, so the suite tests what users compile against:
 `IHederaTokenService` (the types are `int64`/`int32`, and `cryptoTransfer` is the V2 form), HRC-719 and HRC-904 from
@@ -340,9 +340,9 @@ The contract itself is the owner of what it approves and the account it associat
 
 | Baseline | Function | Called through |
 |---|---|---|
-| `exchange-rate/tinybars-to-tinycents` | `tinybarsToTinycents` | `ExchangeRatePrecompile.approxUsdValue` (sends 1 hbar) |
-| `exchange-rate/tinycents-to-tinybars` | `tinycentsToTinybars` | `ExchangeRatePrecompile.gatedAccess` (sends 1 hbar) |
-| `prng/get-pseudorandom-seed` | `getPseudorandomSeed` | `PrngSystemContract.getPseudorandomSeed` |
+| `exchange-rate/tinybars-to-tinycents` | `tinybarsToTinycents` | `ExchangeRateSystemContract.approxUsdValue` (package, sends 1 hbar) |
+| `exchange-rate/tinycents-to-tinybars` | `tinycentsToTinybars` | `ExchangeRateSystemContract.gatedAccess` (package, toll 1 cent, sends 1 hbar) |
+| `prng/get-pseudorandom-seed` | `getPseudorandomSeed` | `PrngSystemContract.getPseudorandomSeed` (package, emits the seed, masked) |
 
 ### Facades named by the issue
 
@@ -387,3 +387,23 @@ unchanged code (`./test.sh solo start`, then
 - The baselines are recorded on unchanged consensus node code.
 - The final run of the whole suite is done by the issue owner.
 - The suite runs in CI (`evm-functional-testing.yaml`).
+
+## TODO
+
+- **Consensus node version of CI.** CI deploys `CONSENSUS_NODE_VERSION` of `.github/network-versions.env` (`v0.79.2`),
+  but the baselines are recorded on `main` (`0.81.0-SNAPSHOT`); no release contains `main` yet (the only tag on it is
+  `v0.81.0-alpha.1`, 145 commits behind, some of them changing contract gas or results). Decide the version (bump all
+  the shards, CN and Block Node together, or only the gas baseline shard), then re-record all the baselines on it. Until
+  then the `Gas baseline` CI shard fails.
+- **Expected response code per test.** No check fails when a call or a child transaction does not succeed: a baseline
+  can record a failure (6 such baselines were caught by hand while writing the tests). Add the expected response code
+  to each test (SUCCESS, or the failure of `insufficient-value` / `key-selects-no-key`) and assert it.
+- **Pin the bytecode of the contracts.** A change of a wrapper contract (also its setup-only functions), of the compiler
+  settings or of a dependency changes the gas of the pinned functions. Pin the keccak of the runtime bytecode of each
+  contract (`baselines/contracts.json`), so that such a change fails with "contract X changed, re-record" instead of
+  many gas differences.
+- **A separate fee collector and airdrop sender** (decided: do it). The custom fees of `hts/token-management` and
+  `hts/transfers` are collected by the operator, and the airdrops that `hts/airdrops` claims are sent by the operator,
+  which works only because the operator has an ECDSA alias (passed by its alias address). Use SDK accounts without
+  an alias (passed by their long-zero address) instead, then re-record the 7 baselines: the 2 custom fee updates, the
+  2 transfers with fees and the 3 claims.

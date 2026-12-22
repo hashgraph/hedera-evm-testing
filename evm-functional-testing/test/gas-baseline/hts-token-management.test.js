@@ -2,7 +2,7 @@
 const { ethers } = require("hardhat");
 const { GAS_LIMIT_2_000_000, GAS_LIMIT_5_000_000 } = require("../../utils/constants");
 const { createSDKClient } = require("../../utils/utils");
-const { checkEth, checkMirrorNode } = require("./utils/gas-baseline");
+const { checkCall, deploy } = require("./utils/gas-baseline");
 const { createSender } = require("./utils/sender");
 const { HtsFixtures } = require("./utils/hts-fixtures");
 
@@ -19,9 +19,7 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
   before(async () => {
     sender = await createSender();
     sdkClient = await createSDKClient();
-    const factory = await ethers.getContractFactory("HtsDispatchGasBaselineContract", sender);
-    hts = await factory.deploy(GAS_LIMIT_5_000_000);
-    await hts.waitForDeployment();
+    hts = await deploy("HtsTokenManagementGasBaselineContract", sender);
     fixtures = new HtsFixtures(sender, sdkClient).setContract(await hts.getAddress());
     // the fee collector is the operator, which has an alias: the system contract takes the account by its alias
     feeCollector = (await ethers.getSigners())[0].address;
@@ -29,14 +27,6 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
   });
 
   after(() => sdkClient?.close());
-
-  // The call under test is sent by the sender. The baseline is checked twice for the same call: ETH (JSON-RPC) and MN
-  // (mirror node).
-  async function check(fn, args, baseline) {
-    const tx = await hts[fn](...args, GAS_LIMIT_2_000_000);
-    await checkEth(tx, baseline, { contract: hts });
-    await checkMirrorNode(tx.hash, baseline, tx);
-  }
 
   // The contract itself holds and approves tokens (it is the caller of the system contract)
   const send = async (fn, ...args) => (await hts[fn](...args, GAS_LIMIT_2_000_000)).wait();
@@ -47,37 +37,54 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
   it("mintToken (fungible)", async () => {
     const token = await fixtures.createToken({ keys: ["admin", "supply"] });
     await fixtures.useContractKeys(token, ["supply"]);
-    await check("mintTokenCall", [token.address, 10, []], "hts/token-management/mint-token");
+    await checkCall(hts, "mintTokenCall", [token.address, 10, []], "hts/token-management/mint-token");
   });
 
   it("mintToken (NFT)", async () => {
-    const token = await fixtures.createToken({ nft: true, keys: ["admin", "supply"] });
+    const token = await fixtures.createToken({
+      nft: true,
+      keys: ["admin", "supply"],
+    });
     await fixtures.useContractKeys(token, ["supply"]);
-    await check("mintTokenCall", [token.address, 0, [ethers.toUtf8Bytes("minted")]], "hts/token-management/mint-nft");
+    await checkCall(
+      hts,
+      "mintTokenCall",
+      [token.address, 0, [ethers.toUtf8Bytes("minted")]],
+      "hts/token-management/mint-nft",
+    );
   });
 
   it("burnToken (fungible)", async () => {
     const token = await fixtures.createToken({ keys: ["admin", "supply"] });
     await fixtures.useContractKeys(token, ["supply"]);
-    await check("burnTokenCall", [token.address, 10, []], "hts/token-management/burn-token");
+    await checkCall(hts, "burnTokenCall", [token.address, 10, []], "hts/token-management/burn-token");
   });
 
   it("burnToken (NFT)", async () => {
-    const token = await fixtures.createToken({ nft: true, keys: ["admin", "supply"] });
+    const token = await fixtures.createToken({
+      nft: true,
+      keys: ["admin", "supply"],
+    });
     await fixtures.mintNfts(token, 1);
     await fixtures.useContractKeys(token, ["supply"]);
-    await check("burnTokenCall", [token.address, 0, [1]], "hts/token-management/burn-nft");
+    await checkCall(hts, "burnTokenCall", [token.address, 0, [1]], "hts/token-management/burn-nft");
   });
 
   // ---------------------------------------------------------------- association (of the contract)
   it("associateToken", async () => {
     const token = await fixtures.createToken({ keys: [] });
-    await check("associateTokenCall", [await contractAddress(), token.address], "hts/token-management/associate-token");
+    await checkCall(
+      hts,
+      "associateTokenCall",
+      [await contractAddress(), token.address],
+      "hts/token-management/associate-token",
+    );
   });
 
   it("associateTokens", async () => {
     const tokens = [await fixtures.createToken({ keys: [] }), await fixtures.createToken({ keys: [] })];
-    await check(
+    await checkCall(
+      hts,
       "associateTokensCall",
       [await contractAddress(), tokens.map((t) => t.address)],
       "hts/token-management/associate-tokens",
@@ -87,25 +94,35 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
   it("dissociateToken", async () => {
     const token = await fixtures.createToken({ keys: [] });
     await associateContract(token);
-    await check("dissociateTokenCall", [await contractAddress(), token.address], "hts/token-management/dissociate-token");
+    await checkCall(
+      hts,
+      "dissociateTokenCall",
+      [await contractAddress(), token.address],
+      "hts/token-management/dissociate-token",
+    );
   });
 
   it("dissociateTokens", async () => {
     const tokens = [await fixtures.createToken({ keys: [] }), await fixtures.createToken({ keys: [] })];
     const addresses = tokens.map((t) => t.address);
     await send("associateTokensCall", await contractAddress(), addresses);
-    await check("dissociateTokensCall", [await contractAddress(), addresses], "hts/token-management/dissociate-tokens");
+    await checkCall(
+      hts,
+      "dissociateTokensCall",
+      [await contractAddress(), addresses],
+      "hts/token-management/dissociate-tokens",
+    );
   });
 
   it("HRC-719 associate", async () => {
     const token = await fixtures.createToken({ keys: [] });
-    await check("hrc719AssociateCall", [token.address], "hts/token-management/hrc719-associate");
+    await checkCall(hts, "hrc719AssociateCall", [token.address], "hts/token-management/hrc719-associate");
   });
 
   it("HRC-719 dissociate", async () => {
     const token = await fixtures.createToken({ keys: [] });
     await associateContract(token);
-    await check("hrc719DissociateCall", [token.address], "hts/token-management/hrc719-dissociate");
+    await checkCall(hts, "hrc719DissociateCall", [token.address], "hts/token-management/hrc719-dissociate");
   });
 
   // ---------------------------------------------------------------- approvals (the contract is the owner)
@@ -125,15 +142,21 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
     });
 
     it("approve", async () => {
-      await check("approveCall", [ft.address, await fixtures.newAddress(), 5], "hts/token-management/approve");
+      await checkCall(hts, "approveCall", [ft.address, await fixtures.newAddress(), 5], "hts/token-management/approve");
     });
 
     it("approveNFT", async () => {
-      await check("approveNFTCall", [nft.address, await fixtures.newAddress(), 1], "hts/token-management/approve-nft");
+      await checkCall(
+        hts,
+        "approveNFTCall",
+        [nft.address, await fixtures.newAddress(), 1],
+        "hts/token-management/approve-nft",
+      );
     });
 
     it("setApprovalForAll", async () => {
-      await check(
+      await checkCall(
+        hts,
         "setApprovalForAllCall",
         [nft.address, await fixtures.newAddress(), true],
         "hts/token-management/set-approval-for-all",
@@ -141,15 +164,26 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
     });
 
     it("ERC-20 approve", async () => {
-      await check("erc20ApproveCall", [ft.address, await fixtures.newAddress(), 6], "hts/token-management/erc20-approve");
+      await checkCall(
+        hts,
+        "erc20ApproveCall",
+        [ft.address, await fixtures.newAddress(), 6],
+        "hts/token-management/erc20-approve",
+      );
     });
 
     it("ERC-721 approve", async () => {
-      await check("erc721ApproveCall", [nft.address, await fixtures.newAddress(), 2], "hts/token-management/erc721-approve");
+      await checkCall(
+        hts,
+        "erc721ApproveCall",
+        [nft.address, await fixtures.newAddress(), 2],
+        "hts/token-management/erc721-approve",
+      );
     });
 
     it("ERC-721 setApprovalForAll", async () => {
-      await check(
+      await checkCall(
+        hts,
         "erc721SetApprovalForAllCall",
         [nft.address, await fixtures.newAddress(), false],
         "hts/token-management/erc721-set-approval-for-all",
@@ -170,48 +204,66 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
     await fixtures.grantKyc(holder, token);
     await fixtures.transferFt(token, holder, 100);
     await fixtures.useContractKeys(token, ["wipe"]);
-    await check("wipeTokenAccountCall", [token.address, holder.address, 10], "hts/token-management/wipe-token-account");
+    await checkCall(
+      hts,
+      "wipeTokenAccountCall",
+      [token.address, holder.address, 10],
+      "hts/token-management/wipe-token-account",
+    );
   });
 
   it("wipeTokenAccountNFT", async () => {
-    const token = await tokenWithHolder({ nft: true, keys: ["kyc", "supply", "wipe"] });
+    const token = await tokenWithHolder({
+      nft: true,
+      keys: ["kyc", "supply", "wipe"],
+    });
     await fixtures.grantKyc(holder, token);
     await fixtures.mintNfts(token, 1);
     await fixtures.transferNft(token, holder, 1);
     await fixtures.useContractKeys(token, ["wipe"]);
-    await check("wipeTokenAccountNFTCall", [token.address, holder.address, [1]], "hts/token-management/wipe-token-account-nft");
+    await checkCall(
+      hts,
+      "wipeTokenAccountNFTCall",
+      [token.address, holder.address, [1]],
+      "hts/token-management/wipe-token-account-nft",
+    );
   });
 
   it("freezeToken", async () => {
     const token = await tokenWithHolder({ keys: ["freeze"] });
     await fixtures.useContractKeys(token, ["freeze"]);
-    await check("freezeTokenCall", [token.address, holder.address], "hts/token-management/freeze-token");
+    await checkCall(hts, "freezeTokenCall", [token.address, holder.address], "hts/token-management/freeze-token");
   });
 
   it("unfreezeToken", async () => {
     const token = await tokenWithHolder({ keys: ["freeze"] });
     await fixtures.freeze(token, holder);
     await fixtures.useContractKeys(token, ["freeze"]);
-    await check("unfreezeTokenCall", [token.address, holder.address], "hts/token-management/unfreeze-token");
+    await checkCall(hts, "unfreezeTokenCall", [token.address, holder.address], "hts/token-management/unfreeze-token");
   });
 
   it("grantTokenKyc", async () => {
     const token = await tokenWithHolder({ keys: ["kyc"] });
     await fixtures.useContractKeys(token, ["kyc"]);
-    await check("grantTokenKycCall", [token.address, holder.address], "hts/token-management/grant-token-kyc");
+    await checkCall(hts, "grantTokenKycCall", [token.address, holder.address], "hts/token-management/grant-token-kyc");
   });
 
   it("revokeTokenKyc", async () => {
     const token = await tokenWithHolder({ keys: ["kyc"] });
     await fixtures.grantKyc(holder, token);
     await fixtures.useContractKeys(token, ["kyc"]);
-    await check("revokeTokenKycCall", [token.address, holder.address], "hts/token-management/revoke-token-kyc");
+    await checkCall(
+      hts,
+      "revokeTokenKycCall",
+      [token.address, holder.address],
+      "hts/token-management/revoke-token-kyc",
+    );
   });
 
   it("pauseToken", async () => {
     const token = await fixtures.createToken({ keys: ["admin", "pause"] });
     await fixtures.useContractKeys(token, ["pause"]);
-    await check("pauseTokenCall", [token.address], "hts/token-management/pause-token");
+    await checkCall(hts, "pauseTokenCall", [token.address], "hts/token-management/pause-token");
   });
 
   it("unpauseToken", async () => {
@@ -219,24 +271,25 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
     await fixtures.useContractKeys(token, ["pause"]);
     // a paused token cannot be updated, so the contract (the pause key) pauses it after the update
     await send("pauseTokenCall", token.address);
-    await check("unpauseTokenCall", [token.address], "hts/token-management/unpause-token");
+    await checkCall(hts, "unpauseTokenCall", [token.address], "hts/token-management/unpause-token");
   });
 
   it("deleteToken", async () => {
     const token = await fixtures.createToken({ keys: [], contractAdmin: true });
-    await check("deleteTokenCall", [token.address], "hts/token-management/delete-token");
+    await checkCall(hts, "deleteTokenCall", [token.address], "hts/token-management/delete-token");
   });
 
   it("updateTokenInfo", async () => {
     const token = await fixtures.createToken({ keys: [], contractAdmin: true });
     // a zero treasury and expiry, and no keys, leave them unchanged
     const tokenInfo = ["UpdatedName", "UPD", ZERO_ADDRESS, "updated memo", false, 0, false, [], [0, ZERO_ADDRESS, 0]];
-    await check("updateTokenInfoCall", [token.address, tokenInfo], "hts/token-management/update-token-info");
+    await checkCall(hts, "updateTokenInfoCall", [token.address, tokenInfo], "hts/token-management/update-token-info");
   });
 
   it("updateTokenExpiryInfo", async () => {
     const token = await fixtures.createToken({ keys: [], contractAdmin: true });
-    await check(
+    await checkCall(
+      hts,
       "updateTokenExpiryInfoCall",
       [token.address, [HtsFixtures.laterExpirySecond(), ZERO_ADDRESS, 0]],
       "hts/token-management/update-token-expiry-info",
@@ -244,19 +297,25 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
   });
 
   it("updateTokenKeys", async () => {
-    const token = await fixtures.createToken({ keys: ["supply"], contractAdmin: true });
+    const token = await fixtures.createToken({
+      keys: ["supply"],
+      contractAdmin: true,
+    });
     // the new supply key is the calling contract, so no other signature is needed
     const supplyKey = [SUPPLY_KEY_TYPE, [false, await contractAddress(), "0x", "0x", ZERO_ADDRESS]];
-    await check("updateTokenKeysCall", [token.address, [supplyKey]], "hts/token-management/update-token-keys");
+    await checkCall(hts, "updateTokenKeysCall", [token.address, [supplyKey]], "hts/token-management/update-token-keys");
   });
 
   // custom fees, in the format of the update of the custom fees (the amounts are int64)
   const fixedHbarFee = () => [1, ZERO_ADDRESS, true, false, feeCollector];
 
   it("updateFungibleTokenCustomFees", async () => {
-    const token = await fixtures.createToken({ keys: ["admin", "feeSchedule"] });
+    const token = await fixtures.createToken({
+      keys: ["admin", "feeSchedule"],
+    });
     await fixtures.useContractKeys(token, ["feeSchedule"]);
-    await check(
+    await checkCall(
+      hts,
       "updateFungibleTokenCustomFeesCall",
       [token.address, [fixedHbarFee()], [[1, 100, 1, 10, false, feeCollector]]],
       "hts/token-management/update-fungible-token-custom-fees",
@@ -264,9 +323,13 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
   });
 
   it("updateNonFungibleTokenCustomFees", async () => {
-    const token = await fixtures.createToken({ nft: true, keys: ["admin", "supply", "feeSchedule"] });
+    const token = await fixtures.createToken({
+      nft: true,
+      keys: ["admin", "supply", "feeSchedule"],
+    });
     await fixtures.useContractKeys(token, ["feeSchedule"]);
-    await check(
+    await checkCall(
+      hts,
       "updateNonFungibleTokenCustomFeesCall",
       [token.address, [fixedHbarFee()], [[1, 10, 0, ZERO_ADDRESS, false, feeCollector]]],
       "hts/token-management/update-non-fungible-token-custom-fees",

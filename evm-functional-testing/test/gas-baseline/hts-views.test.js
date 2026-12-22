@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-const { ethers } = require("hardhat");
 const { GAS_LIMIT_2_000_000, GAS_LIMIT_5_000_000 } = require("../../utils/constants");
 const { createSDKClient } = require("../../utils/utils");
-const { checkEth, checkMirrorNode } = require("./utils/gas-baseline");
+const { checkCall, deploy } = require("./utils/gas-baseline");
 const { createSender } = require("./utils/sender");
 const { HtsFixtures } = require("./utils/hts-fixtures");
 
@@ -14,9 +13,7 @@ describe("Gas baseline: HTS views (0x167)", () => {
     sender = await createSender();
     sdkClient = await createSDKClient();
     fixtures = new HtsFixtures(sender, sdkClient);
-    const factory = await ethers.getContractFactory("HtsViewsGasBaselineContract", sender);
-    hts = await factory.deploy(GAS_LIMIT_5_000_000);
-    await hts.waitForDeployment();
+    hts = await deploy("HtsViewsGasBaselineContract", sender);
     // the sender owns 10 of the fungible token and the NFT with the serial 1, and approves the spender and the operator
     spender = await fixtures.newAccount();
     operator = await fixtures.newAccount();
@@ -36,21 +33,23 @@ describe("Gas baseline: HTS views (0x167)", () => {
 
   after(() => sdkClient?.close());
 
-  // The call under test is sent by the sender. The baseline is checked twice for the same call: ETH (JSON-RPC) and MN
-  // (mirror node). A view is sent as a transaction (`send`), so that it runs on the consensus node.
-  async function check(fn, args, baseline, options) {
-    const tx = await hts[fn].send(...args, GAS_LIMIT_2_000_000);
-    await checkEth(tx, baseline, { contract: hts, ...options });
-    await checkMirrorNode(tx.hash, baseline, tx);
-  }
-
   // Token info, expiry and keys change from run to run (times, keys): the size of the event pins their shape.
   const classic = [
     ["is-token", "isTokenCall", () => [ft.address]],
     ["get-token-type", "getTokenTypeCall", () => [ft.address]],
     ["get-token-info", "getTokenInfoCall", () => [ft.address], ["GetTokenInfoResult.tokenInfo"]],
-    ["get-fungible-token-info", "getFungibleTokenInfoCall", () => [ft.address], ["GetFungibleTokenInfoResult.fungibleTokenInfo"]],
-    ["get-non-fungible-token-info", "getNonFungibleTokenInfoCall", () => [nft.address, 1], ["GetNonFungibleTokenInfoResult.nonFungibleTokenInfo"]],
+    [
+      "get-fungible-token-info",
+      "getFungibleTokenInfoCall",
+      () => [ft.address],
+      ["GetFungibleTokenInfoResult.fungibleTokenInfo"],
+    ],
+    [
+      "get-non-fungible-token-info",
+      "getNonFungibleTokenInfoCall",
+      () => [nft.address, 1],
+      ["GetNonFungibleTokenInfoResult.nonFungibleTokenInfo"],
+    ],
     ["get-token-custom-fees", "getTokenCustomFeesCall", () => [ft.address]],
     ["get-token-default-freeze-status", "getTokenDefaultFreezeStatusCall", () => [ft.address]],
     ["get-token-default-kyc-status", "getTokenDefaultKycStatusCall", () => [ft.address]],
@@ -78,7 +77,7 @@ describe("Gas baseline: HTS views (0x167)", () => {
 
   for (const [baseline, fn, args, masked] of [...classic, ...redirected]) {
     it(fn.replace(/Call$/, ""), async () => {
-      await check(fn, args(), `hts/views/${baseline}`, { masked });
+      await checkCall(hts, fn, args(), `hts/views/${baseline}`, { masked });
     });
   }
 });

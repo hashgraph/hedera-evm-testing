@@ -4,7 +4,7 @@ const { ethers } = hre;
 const { ContractCreateFlow } = require("@hiero-ledger/sdk");
 const { GAS_LIMIT_2_000_000 } = require("../../utils/constants");
 const { createSDKClient } = require("../../utils/utils");
-const { checkEth, checkMirrorNode } = require("./utils/gas-baseline");
+const { checkCall } = require("./utils/gas-baseline");
 const { createSender } = require("./utils/sender");
 const { HtsFixtures } = require("./utils/hts-fixtures");
 
@@ -39,83 +39,84 @@ describe("Gas baseline: HTS airdrops, HRC-904 and redirectForToken", () => {
 
   after(() => sdkClient?.close());
 
-  // The call under test is sent by the sender. The baseline is checked twice for the same call: ETH (JSON-RPC) and MN
-  // (mirror node).
-  async function check(fn, args, baseline) {
-    const tx = await hts[fn](...args, GAS_LIMIT_2_000_000);
-    await checkEth(tx, baseline, { contract: hts });
-    await checkMirrorNode(tx.hash, baseline, tx);
-  }
-
   const send = async (fn, ...args) => (await hts[fn](...args, GAS_LIMIT_2_000_000)).wait();
-
-  // A token that the contract holds (and is associated with): fungible, or NFT with the serial 1
-  async function contractToken({ nft = false, name } = {}) {
-    const token = await fixtures.createToken({ nft, keys: nft ? ["supply"] : [], name });
-    await send("associateSetupCall", token.address);
-    if (nft) {
-      await fixtures.mintNfts(token, 1);
-      await fixtures.transferNftTo(token, contractAddress, 1);
-    } else {
-      await fixtures.transferFtTo(token, contractAddress, 1000);
-    }
-    return token;
-  }
 
   // The receiver is not associated with the token and has no free auto-associations: the airdrop stays pending
   const receiver = () => fixtures.newSdkAccount();
 
   // TokenTransferList of the airdrop from the contract: 5 units of the fungible token, or the serial 1
-  const airdropFt = (token, to) => [[token.address, [[contractAddress, -5, false], [to, 5, false]], []]];
+  const airdropFt = (token, to) => [
+    [
+      token.address,
+      [
+        [contractAddress, -5, false],
+        [to, 5, false],
+      ],
+      [],
+    ],
+  ];
   const airdropNft = (token, to) => [[token.address, [], [[contractAddress, to, 1, false]]]];
   // PendingAirdrop: sender, receiver, token, serial (0 for a fungible token)
   const pending = (from, to, token, serial = 0) => [from, to, token.address, serial];
 
   // ---------------------------------------------------------------- airdropTokens
   it("airdropTokens (fungible)", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const to = await receiver();
-    await check("airdropTokensCall", [airdropFt(token, to.address)], "hts/airdrops/airdrop-token");
+    await checkCall(hts, "airdropTokensCall", [airdropFt(token, to.address)], "hts/airdrops/airdrop-token");
   });
 
   it("airdropTokens (NFT)", async () => {
-    const token = await contractToken({ nft: true });
+    const token = await fixtures.contractToken(hts, { nft: true });
     const to = await receiver();
-    await check("airdropTokensCall", [airdropNft(token, to.address)], "hts/airdrops/airdrop-nft");
+    await checkCall(hts, "airdropTokensCall", [airdropNft(token, to.address)], "hts/airdrops/airdrop-nft");
   });
 
   it("airdropTokens (receiver with free auto-associations)", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const to = await fixtures.newSdkAccount({ autoAssociations: -1 });
-    await check("airdropTokensCall", [airdropFt(token, to.address)], "hts/airdrops/airdrop-token-auto-association");
+    await checkCall(
+      hts,
+      "airdropTokensCall",
+      [airdropFt(token, to.address)],
+      "hts/airdrops/airdrop-token-auto-association",
+    );
   });
 
   // ---------------------------------------------------------------- cancel (an airdrop that the contract sent)
   it("cancelAirdrops", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const to = await receiver();
     await send("airdropTokensCall", airdropFt(token, to.address));
-    await check("cancelAirdropsCall", [[pending(contractAddress, to.address, token)]], "hts/airdrops/cancel-airdrops");
+    await checkCall(
+      hts,
+      "cancelAirdropsCall",
+      [[pending(contractAddress, to.address, token)]],
+      "hts/airdrops/cancel-airdrops",
+    );
   });
 
   it("HRC-904 cancelAirdropFT", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const to = await receiver();
     await send("airdropTokensCall", airdropFt(token, to.address));
-    await check("cancelAirdropFTCall", [token.address, to.address], "hts/airdrops/cancel-airdrop-ft");
+    await checkCall(hts, "cancelAirdropFTCall", [token.address, to.address], "hts/airdrops/cancel-airdrop-ft");
   });
 
   it("HRC-904 cancelAirdropNFT", async () => {
-    const token = await contractToken({ nft: true });
+    const token = await fixtures.contractToken(hts, { nft: true });
     const to = await receiver();
     await send("airdropTokensCall", airdropNft(token, to.address));
-    await check("cancelAirdropNFTCall", [token.address, to.address, 1], "hts/airdrops/cancel-airdrop-nft");
+    await checkCall(hts, "cancelAirdropNFTCall", [token.address, to.address, 1], "hts/airdrops/cancel-airdrop-nft");
   });
 
   // ---------------------------------------------------------------- claim (an airdrop to the contract, from the operator)
   // The contract has no automatic associations and is not associated with the token, so the airdrop stays pending
   async function airdroppedToContract({ nft = false } = {}) {
-    const token = await fixtures.createToken({ nft, keys: nft ? ["supply"] : [] });
+    const token = await fixtures.createToken({
+      nft,
+      keys: nft ? ["supply"] : [],
+    });
     if (nft) {
       await fixtures.mintNfts(token, 1);
       await fixtures.airdropTo(token, contractAddress, { serial: 1 });
@@ -127,7 +128,8 @@ describe("Gas baseline: HTS airdrops, HRC-904 and redirectForToken", () => {
 
   it("claimAirdrops", async () => {
     const token = await airdroppedToContract();
-    await check(
+    await checkCall(
+      hts,
       "claimAirdropsCall",
       [[pending(operatorAddress, contractAddress, token)]],
       "hts/airdrops/claim-airdrops",
@@ -136,19 +138,20 @@ describe("Gas baseline: HTS airdrops, HRC-904 and redirectForToken", () => {
 
   it("HRC-904 claimAirdropFT", async () => {
     const token = await airdroppedToContract();
-    await check("claimAirdropFTCall", [token.address, operatorAddress], "hts/airdrops/claim-airdrop-ft");
+    await checkCall(hts, "claimAirdropFTCall", [token.address, operatorAddress], "hts/airdrops/claim-airdrop-ft");
   });
 
   it("HRC-904 claimAirdropNFT", async () => {
     const token = await airdroppedToContract({ nft: true });
-    await check("claimAirdropNFTCall", [token.address, operatorAddress, 1], "hts/airdrops/claim-airdrop-nft");
+    await checkCall(hts, "claimAirdropNFTCall", [token.address, operatorAddress, 1], "hts/airdrops/claim-airdrop-nft");
   });
 
   // ---------------------------------------------------------------- reject (the contract rejects what it holds)
   it("rejectTokens", async () => {
-    const ft = await contractToken();
-    const nft = await contractToken({ nft: true });
-    await check(
+    const ft = await fixtures.contractToken(hts);
+    const nft = await fixtures.contractToken(hts, { nft: true });
+    await checkCall(
+      hts,
       "rejectTokensCall",
       [contractAddress, [ft.address], [[nft.address, 1]]],
       "hts/airdrops/reject-tokens",
@@ -156,28 +159,30 @@ describe("Gas baseline: HTS airdrops, HRC-904 and redirectForToken", () => {
   });
 
   it("HRC-904 rejectTokenFT", async () => {
-    const token = await contractToken();
-    await check("rejectTokenFTCall", [token.address], "hts/airdrops/reject-token-ft");
+    const token = await fixtures.contractToken(hts);
+    await checkCall(hts, "rejectTokenFTCall", [token.address], "hts/airdrops/reject-token-ft");
   });
 
   it("HRC-904 rejectTokenNFTs", async () => {
-    const token = await contractToken({ nft: true });
-    await check("rejectTokenNFTsCall", [token.address, [1]], "hts/airdrops/reject-token-nfts");
+    const token = await fixtures.contractToken(hts, { nft: true });
+    await checkCall(hts, "rejectTokenNFTsCall", [token.address, [1]], "hts/airdrops/reject-token-nfts");
   });
 
   // ---------------------------------------------------------------- redirectForToken
   it("redirectForToken (name)", async () => {
-    const token = await contractToken({ name: "GasBaselineToken" });
+    const token = await fixtures.contractToken(hts, {
+      name: "GasBaselineToken",
+    });
     const data = new ethers.Interface(["function name() view returns (string)"]).encodeFunctionData("name");
-    await check("redirectForTokenCall", [token.address, data], "hts/airdrops/redirect-for-token-name");
+    await checkCall(hts, "redirectForTokenCall", [token.address, data], "hts/airdrops/redirect-for-token-name");
   });
 
   it("redirectForToken (approve)", async () => {
-    const token = await contractToken();
+    const token = await fixtures.contractToken(hts);
     const data = new ethers.Interface(["function approve(address,uint256) returns (bool)"]).encodeFunctionData(
       "approve",
       [await fixtures.newAddress(), 5],
     );
-    await check("redirectForTokenCall", [token.address, data], "hts/airdrops/redirect-for-token-approve");
+    await checkCall(hts, "redirectForTokenCall", [token.address, data], "hts/airdrops/redirect-for-token-approve");
   });
 });

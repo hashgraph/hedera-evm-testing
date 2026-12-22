@@ -4,7 +4,10 @@
 // See "EVM baseline. gas used are not changed Plan.md".
 //
 //   checkEth(tx, baseline, options)         standard JSON-RPC API only (through ethers)
-//   checkMirrorNode(hash, baseline, options) mirror node REST API
+//   checkMirrorNode(hash, baseline, tx)      mirror node REST API
+//   check(tx, baseline, options)            both checks for a call already sent
+//   checkCall(contract, fn, args, baseline, options)  sends the call under test, then both checks
+//   deploy(name, signer, ...args)            deploys a contract of the baseline
 //
 // `GAS_BASELINE_RECORD=true` writes the snapshots instead of comparing them.
 const fs = require("node:fs");
@@ -14,6 +17,7 @@ const util = require("node:util");
 const { ethers } = require("hardhat");
 const { MirrorNode } = require("../../../utils/mirror-node");
 const Async = require("../../../utils/async");
+const { GAS_LIMIT_2_000_000, GAS_LIMIT_5_000_000 } = require("../../../utils/constants");
 
 const RECORD = process.env.GAS_BASELINE_RECORD === "true";
 const BASELINES_DIR = path.join(__dirname, "..", "baselines");
@@ -60,10 +64,7 @@ function pin(baseline, part, actual) {
     return;
   }
   const expected = readJson(baselineFile(baseline))[part];
-  assert.ok(
-    expected !== undefined,
-    `No '${part}' baseline for '${baseline}'. Record it with GAS_BASELINE_RECORD=true`,
-  );
+  assert.ok(expected !== undefined, `No '${part}' baseline for '${baseline}'. Record it with GAS_BASELINE_RECORD=true`);
   try {
     assert.deepStrictEqual(actual, expected);
   } catch (e) {
@@ -71,9 +72,7 @@ function pin(baseline, part, actual) {
     const json = readJson(actualFile);
     json[part] = actual;
     writeJson(actualFile, json);
-    throw new Error(
-      `Baseline '${baseline}' (${part}) changed. Actual snapshot: ${actualFile}\n${e.message}`,
-    );
+    throw new Error(`Baseline '${baseline}' (${part}) changed. Actual snapshot: ${actualFile}\n${e.message}`);
   }
 }
 
@@ -108,11 +107,18 @@ function decodeEvents(receipt, contract, masked) {
  *   the tinybars a `ClassicCreatesCall` keeps, from the balance of the contract before and after the call)
  */
 async function checkEth(tx, baseline, { contract, masked = [], extra } = {}) {
-  const receipt = await tx.wait();
+  const intrinsic = intrinsicGas(tx.data);
+  let receipt = await tx.wait();
+  // The relay can return a receipt before the mirror node has the whole contract result, with a gasUsed below the
+  // intrinsic gas (seen once in a run): read it again until it is complete
+  for (let i = 0; receipt.gasUsed < BigInt(intrinsic) && i < 10; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    receipt = await ethers.provider.getTransactionReceipt(tx.hash);
+  }
   const snapshot = {
     status: receipt.status,
     type: tx.type,
-    gasUsedAboveIntrinsic: Number(receipt.gasUsed) - intrinsicGas(tx.data),
+    gasUsedAboveIntrinsic: Number(receipt.gasUsed) - intrinsic,
     logs: receipt.logs.map((log) => ({
       topics: log.topics.length,
       dataBytes: ethers.dataLength(log.data),
@@ -228,4 +234,45 @@ async function checkMirrorNode(hash, baseline, tx) {
   pin(baseline, "mirror_node", snapshot);
 }
 
-module.exports = { checkEth, checkMirrorNode, intrinsicGas };
+/**
+ * Both checks of the call under test: ETH (JSON-RPC) and MN (mirror node).
+ *
+ * @param options the options of `checkEth` (`contract`, `masked`, `extra`)
+ */
+async function check(tx, baseline, options = {}) {
+  await checkEth(tx, baseline, options);
+  await checkMirrorNode(tx.hash, baseline, tx);
+}
+
+/**
+ * Sends the call under test as a transaction (also a view, so that it runs on the consensus node), with the gas limit
+ * of the baselines, then checks it. The events are decoded with the ABI of `contract`.
+ *
+ * @param {{value?: bigint, masked?: string[], extra?: object}} options `value` is sent with the call
+ * @returns the transaction
+ */
+async function checkCall(contract, fn, args, baseline, { value, ...options } = {}) {
+  const tx = await contract[fn].send(...args, {
+    ...GAS_LIMIT_2_000_000,
+    ...(value !== undefined && { value }),
+  });
+  await check(tx, baseline, { contract, ...options });
+  return tx;
+}
+
+/** Deploys a contract of the baseline (the wrappers need more than 2,000,000 gas: code deposit). */
+async function deploy(name, signer, ...args) {
+  const factory = await ethers.getContractFactory(name, signer);
+  const contract = await factory.deploy(...args, GAS_LIMIT_5_000_000);
+  await contract.waitForDeployment();
+  return contract;
+}
+
+module.exports = {
+  check,
+  checkCall,
+  checkEth,
+  checkMirrorNode,
+  deploy,
+  intrinsicGas,
+};

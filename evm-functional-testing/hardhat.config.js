@@ -42,6 +42,9 @@ module.exports = {
       // used for test/hts/transfer-events
       "@hiero-ledger/hiero-contracts/account-service/IHRC904AccountFacade.sol",
       "@hiero-ledger/hiero-contracts/token-service/IHRC719.sol",
+      // used for test/gas-baseline (the Exchange Rate and PRNG baselines call the system contracts through them)
+      "@hiero-ledger/hiero-contracts/exchange-rate/ExchangeRateSystemContract.sol",
+      "@hiero-ledger/hiero-contracts/prng/PrngSystemContract.sol",
     ],
   },
   defaultNetwork: "solo",

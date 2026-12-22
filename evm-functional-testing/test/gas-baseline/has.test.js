@@ -3,7 +3,7 @@ const { ethers } = require("hardhat");
 const { proto } = require("@hiero-ledger/proto");
 const { GAS_LIMIT_2_000_000 } = require("../../utils/constants");
 const { MirrorNode } = require("../../utils/mirror-node");
-const { checkEth, checkMirrorNode } = require("./utils/gas-baseline");
+const { check, checkCall, deploy } = require("./utils/gas-baseline");
 const { createSender } = require("./utils/sender");
 
 // The facade (proxy) of an account: the system contract functions at the address of the account.
@@ -21,28 +21,21 @@ describe("Gas baseline: HAS (0x16a)", () => {
 
   before(async () => {
     sender = await createSender();
-    const factory = await ethers.getContractFactory("HRC632Contract", sender);
-    hrc632 = await factory.deploy(GAS_LIMIT_2_000_000);
-    await hrc632.waitForDeployment();
+    hrc632 = await deploy("HRC632Contract", sender);
     // account id of the sender, as a long-zero address
     const { account } = await new MirrorNode().getAccount(sender.address);
-    senderAccount = ethers.zeroPadValue(
-      ethers.toBeHex(Number(account.split(".")[2])),
-      20,
-    );
+    senderAccount = ethers.zeroPadValue(ethers.toBeHex(Number(account.split(".")[2])), 20);
   });
-
-  // The call under test is sent by the sender. The baseline is checked twice for the same call: ETH (JSON-RPC) and MN
-  // (mirror node).
-  async function check(tx, baseline, options) {
-    await checkEth(tx, baseline, { contract: hrc632, ...options });
-    await checkMirrorNode(tx.hash, baseline, tx);
-  }
 
   // A new account for each test, so that the allowance of a test is not shared with other tests or other runs.
   async function newSpender() {
     const { address } = ethers.Wallet.createRandom();
-    await (await sender.sendTransaction({ to: address, value: ethers.parseEther("1") })).wait();
+    await (
+      await sender.sendTransaction({
+        to: address,
+        value: ethers.parseEther("1"),
+      })
+    ).wait();
     return address;
   }
 
@@ -51,8 +44,12 @@ describe("Gas baseline: HAS (0x16a)", () => {
   it("isAuthorizedRaw", async () => {
     const messageHash = ethers.keccak256(ethers.toUtf8Bytes("submit"));
     const signature = sender.signingKey.sign(messageHash).serialized;
-    const tx = await hrc632.isAuthorizedRawCall(sender.address, messageHash, signature, GAS_LIMIT_2_000_000);
-    await check(tx, "has/is-authorized-raw-ecdsa");
+    await checkCall(
+      hrc632,
+      "isAuthorizedRawCall",
+      [sender.address, messageHash, signature],
+      "has/is-authorized-raw-ecdsa",
+    );
   });
 
   it("isAuthorized", async () => {
@@ -66,51 +63,50 @@ describe("Gas baseline: HAS (0x16a)", () => {
         },
       ],
     }).finish();
-    const tx = await hrc632.isAuthorizedCall(sender.address, message, signatureMap, GAS_LIMIT_2_000_000);
-    await check(tx, "has/is-authorized-ecdsa");
+    await checkCall(hrc632, "isAuthorizedCall", [sender.address, message, signatureMap], "has/is-authorized-ecdsa");
   });
 
   it("hbarAllowance", async () => {
     const spender = await newSpender();
     await (await senderFacade(IHRC632).hbarApprove(spender, APPROVED_AMOUNT, GAS_LIMIT_2_000_000)).wait();
-    const tx = await hrc632.hbarAllowanceCall(sender.address, spender, GAS_LIMIT_2_000_000);
-    await check(tx, "has/hbar-allowance");
+    await checkCall(hrc632, "hbarAllowanceCall", [sender.address, spender], "has/hbar-allowance");
   });
 
   it("hbarApprove", async () => {
     const spender = await newSpender();
     // the contract is the owner of the hbars it approves
-    await (await sender.sendTransaction({ to: hrc632.target, value: ethers.parseEther("1") })).wait();
-    const tx = await hrc632.hbarApproveCall(hrc632.target, spender, APPROVED_AMOUNT, GAS_LIMIT_2_000_000);
-    await check(tx, "has/hbar-approve");
+    await (
+      await sender.sendTransaction({
+        to: hrc632.target,
+        value: ethers.parseEther("1"),
+      })
+    ).wait();
+    await checkCall(hrc632, "hbarApproveCall", [hrc632.target, spender, APPROVED_AMOUNT], "has/hbar-approve");
   });
 
   it("hbarAllowance through the account address", async () => {
     const spender = await newSpender();
     await (await senderFacade(IHRC632).hbarApprove(spender, APPROVED_AMOUNT, GAS_LIMIT_2_000_000)).wait();
     const tx = await senderFacade(IHRC632).hbarAllowance(spender, GAS_LIMIT_2_000_000);
-    await check(tx, "has/hbar-allowance-proxy", { contract: null });
+    await check(tx, "has/hbar-allowance-proxy");
   });
 
   it("hbarApprove through the account address", async () => {
     const spender = await newSpender();
     const tx = await senderFacade(IHRC632).hbarApprove(spender, APPROVED_AMOUNT, GAS_LIMIT_2_000_000);
-    await check(tx, "has/hbar-approve-proxy", { contract: null });
+    await check(tx, "has/hbar-approve-proxy");
   });
 
   it("getEvmAddressAlias", async () => {
-    const tx = await hrc632.getEvmAddressAliasCall(senderAccount, GAS_LIMIT_2_000_000);
-    await check(tx, "has/get-evm-address-alias");
+    await checkCall(hrc632, "getEvmAddressAliasCall", [senderAccount], "has/get-evm-address-alias");
   });
 
   it("getHederaAccountNumAlias", async () => {
-    const tx = await hrc632.getHederaAccountNumAliasCall(sender.address, GAS_LIMIT_2_000_000);
-    await check(tx, "has/get-hedera-account-num-alias");
+    await checkCall(hrc632, "getHederaAccountNumAliasCall", [sender.address], "has/get-hedera-account-num-alias");
   });
 
   it("isValidAlias", async () => {
-    const tx = await hrc632.isValidAliasCall(sender.address, GAS_LIMIT_2_000_000);
-    await check(tx, "has/is-valid-alias");
+    await checkCall(hrc632, "isValidAliasCall", [sender.address], "has/is-valid-alias");
   });
 
   it("setUnlimitedAutomaticAssociations", async () => {
@@ -118,6 +114,6 @@ describe("Gas baseline: HAS (0x16a)", () => {
     const facade = senderFacade(IHRC904);
     await (await facade.setUnlimitedAutomaticAssociations(false, GAS_LIMIT_2_000_000)).wait();
     const tx = await facade.setUnlimitedAutomaticAssociations(true, GAS_LIMIT_2_000_000);
-    await check(tx, "has/set-unlimited-automatic-associations", { contract: null });
+    await check(tx, "has/set-unlimited-automatic-associations");
   });
 });

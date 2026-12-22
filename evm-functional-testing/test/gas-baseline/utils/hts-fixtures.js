@@ -82,8 +82,19 @@ class HtsFixtures {
   /** A new funded account, with its key: it can send a transaction (so it is not hollow). */
   async newAccount() {
     const wallet = ethers.Wallet.createRandom(ethers.provider);
-    await (await this.sender.sendTransaction({ to: wallet.address, value: ethers.parseEther("10") })).wait();
-    await (await wallet.sendTransaction({ to: this.sender.address, value: 10_000_000_000, gasLimit: 100_000 })).wait();
+    await (
+      await this.sender.sendTransaction({
+        to: wallet.address,
+        value: ethers.parseEther("10"),
+      })
+    ).wait();
+    await (
+      await wallet.sendTransaction({
+        to: this.sender.address,
+        value: 10_000_000_000,
+        gasLimit: 100_000,
+      })
+    ).wait();
     return wallet;
   }
 
@@ -145,7 +156,12 @@ class HtsFixtures {
   /** A new account (hollow, as it only receives hbar), for a spender, a receiver... */
   async newAddress() {
     const { address } = ethers.Wallet.createRandom();
-    await (await this.sender.sendTransaction({ to: address, value: ethers.parseEther("1") })).wait();
+    await (
+      await this.sender.sendTransaction({
+        to: address,
+        value: ethers.parseEther("1"),
+      })
+    ).wait();
     return address;
   }
 
@@ -164,9 +180,9 @@ class HtsFixtures {
   /** Mints NFTs (the serials 1, 2, ... of a new token) */
   async mintNfts(token, count) {
     const metadata = Array.from({ length: count }, (_, i) => Buffer.from(`serial-${i + 1}`));
-    await (await new TokenMintTransaction().setTokenId(token.tokenId).setMetadata(metadata).execute(this.sdk)).getReceipt(
-      this.sdk,
-    );
+    await (
+      await new TokenMintTransaction().setTokenId(token.tokenId).setMetadata(metadata).execute(this.sdk)
+    ).getReceipt(this.sdk);
   }
 
   async transferFt(token, account, amount) {
@@ -220,6 +236,27 @@ class HtsFixtures {
       ).getReceipt(this.sdk);
     }
     return { accountId, address: `0x${accountId.toSolidityAddress()}` };
+  }
+
+  /**
+   * A token that the wrapper contract holds: it associates itself (`associateSetupCall`), and gets 1000 units of a
+   * fungible token, or the serials 1..serials of an NFT.
+   */
+  async contractToken(wrapper, { nft = false, customFees = [], serials = 1, name } = {}) {
+    const token = await this.createToken({
+      nft,
+      keys: nft ? ["supply"] : [],
+      customFees,
+      name,
+    });
+    await (await wrapper.associateSetupCall(token.address, GAS_LIMIT_2_000_000)).wait();
+    if (nft) {
+      await this.mintNfts(token, serials);
+      for (let serial = 1; serial <= serials; serial++) await this.transferNftTo(token, this.contractAddress, serial);
+    } else {
+      await this.transferFtTo(token, this.contractAddress, 1000);
+    }
+    return token;
   }
 
   /** hbar to a contract (or an account) by its address */

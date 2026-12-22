@@ -14,7 +14,7 @@ import "@hiero-ledger/hiero-contracts/token-service/IHRC719.sol";
  * its receipt (the ERC views, which are `view`, emit nothing). The bytecode defines the baselines: do not share these
  * contracts with other tests.
  */
-contract HtsDispatchGasBaselineContract {
+contract HtsTokenManagementGasBaselineContract {
     IHederaTokenService private constant HTS = IHederaTokenService(address(0x167));
 
     event MintTokenResult(int64 responseCode, int64 newTotalSupply, int64[] serialNumbers);
