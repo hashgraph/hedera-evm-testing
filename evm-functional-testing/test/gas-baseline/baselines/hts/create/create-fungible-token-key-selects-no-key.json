@@ -13,13 +13,13 @@
       {
         "name": "CreateFungibleTokenResult",
         "args": {
-          "responseCode": "38",
+          "responseCode": "22",
           "tokenAddress": "<masked>"
         }
       }
     ],
     "extra": {
-      "keptTinybars": "0"
+      "keptTinybars": "992899999"
     }
   },
   "mirror_node": {
@@ -67,12 +67,12 @@
         "transfers": [
           {
             "account": "<masked>",
-            "amount": -3000000000,
+            "amount": -2007100001,
             "is_approval": false
           },
           {
             "account": "<masked>",
-            "amount": 3000000000,
+            "amount": 2007100001,
             "is_approval": false
           }
         ],
@@ -81,9 +81,15 @@
       {
         "nonce": 1,
         "name": "TOKENCREATION",
-        "result": "INVALID_KEY_ENCODING",
+        "result": "SUCCESS",
         "transfers": [],
-        "token_transfers": []
+        "token_transfers": [
+          {
+            "account": "<masked>",
+            "amount": 1000,
+            "token_id": "<masked>"
+          }
+        ]
       }
     ]
   }

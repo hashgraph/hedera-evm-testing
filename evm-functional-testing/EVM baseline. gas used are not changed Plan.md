@@ -199,8 +199,11 @@ expiry second), and each call sends 30 hbar (0 for `insufficient-value`). The ET
 value sent minus the change of the balance of the contract (`eth_getBalance` before and after), which is the surcharge
 the network keeps (about 1 hbar, 2 hbar with custom fees; 0 when the dispatch is preempted). The surcharge goes to a
 system account, so the MN check does not show it separately: it shows the rest of the value as the hbar transfer from
-the sender to the contract. `create-fungible-token-insufficient-value` ends with `INSUFFICIENT_TX_FEE` and
-`create-fungible-token-key-selects-no-key` with `INVALID_KEY_ENCODING`, as the rows intend.
+the sender to the contract. `create-fungible-token-insufficient-value` ends with `INSUFFICIENT_TX_FEE`, as the row intends.
+`create-fungible-token-key-selects-no-key` is not preempted on `v0.80.0-rc.1`: the key is ignored and the token is
+created (SUCCESS). Since hiero-consensus-node#28187 (on `main`, not in `v0.80.0-rc.1`) it fails with
+`INVALID_KEY_ENCODING`, which the row intends: when the consensus node is bumped past it, expect
+`{ responseCode: "38", childResult: "INVALID_KEY_ENCODING" }` and re-record.
 
 Airdrops setup notes: the wrapper contract sends, cancels, claims and rejects, and holds 50 hbar for the fee of the airdrops it
 sends. A contract deployed by ethers has unlimited automatic associations, so an airdrop to it is delivered at once and
@@ -315,7 +318,7 @@ The contract itself is the owner of what it approves and the account it associat
 | `hts/create/create-non-fungible-token` | `createNonFungibleToken` |
 | `hts/create/create-non-fungible-token-with-custom-fees` | `createNonFungibleTokenWithCustomFees` |
 | `hts/create/create-fungible-token-insufficient-value` | `createFungibleToken` with too little value (preempted dispatch) |
-| `hts/create/create-fungible-token-key-selects-no-key` | `createFungibleToken` with a key that selects no key (preempted dispatch) |
+| `hts/create/create-fungible-token-key-selects-no-key` | `createFungibleToken` with a key that selects no key (SUCCESS on `v0.80.0-rc.1`, preempted since #28187) |
 
 **Airdrops and redirect:**
 
@@ -390,14 +393,14 @@ unchanged code (`./test.sh solo start`, then
 
 ## TODO
 
-- **Consensus node version of CI.** CI deploys `CONSENSUS_NODE_VERSION` of `.github/network-versions.env` (`v0.79.2`),
-  but the baselines are recorded on `main` (`0.81.0-SNAPSHOT`); no release contains `main` yet (the only tag on it is
-  `v0.81.0-alpha.1`, 145 commits behind, some of them changing contract gas or results). Decide the version (bump all
-  the shards, CN and Block Node together, or only the gas baseline shard), then re-record all the baselines on it. Until
-  then the `Gas baseline` CI shard fails.
-- **Expected response code per test.** No check fails when a call or a child transaction does not succeed: a baseline
-  can record a failure (6 such baselines were caught by hand while writing the tests). Add the expected response code
-  to each test (SUCCESS, or the failure of `insufficient-value` / `key-selects-no-key`) and assert it.
+- **Consensus node version of CI.** Done: `.github/network-versions.env` has consensus node `v0.80.0-rc.1` (the
+  stable version), mirror node `0.169.1`, relay `0.83.2` (Block Node and Solo unchanged), and all the baselines are
+  recorded on it. The baselines are the same as on `main` (`0.81.0-SNAPSHOT`) except
+  `create-fungible-token-key-selects-no-key` (see the create setup notes). The mirror node `grpc` needs more memory than
+  the chart default on 0.169.1 (`local/mn-values.yaml`). To do: check the Block Node pairing of the hash migration run.
+- **Expected response code per test.** Done: the harness asserts, before it records or compares, that the transaction
+  did not revert, that every `responseCode` in the events is SUCCESS (22) and that every child transaction is SUCCESS;
+  a test of a call that fails on purpose passes `expected: { responseCode, childResult }` (the preempted creation with too little value).
 - **Pin the bytecode of the contracts.** A change of a wrapper contract (also its setup-only functions), of the compiler
   settings or of a dependency changes the gas of the pinned functions. Pin the keccak of the runtime bytecode of each
   contract (`baselines/contracts.json`), so that such a change fails with "contract X changed, re-record" instead of

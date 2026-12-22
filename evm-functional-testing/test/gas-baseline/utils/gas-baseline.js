@@ -30,6 +30,9 @@ const SYSTEM_ACCOUNT_MAX_NUM = 1000;
  * 21,000 plus 4 gas for each zero byte and 16 gas for each non-zero byte of the call data. Addresses in the call data
  * change from run to run, so the raw `gasUsed` does too; the baseline pins what is above the intrinsic gas.
  * (The EIP-7623 floor does not apply, the execution gas of these calls is far above it.)
+ *
+ * @param {string} data the call data (hex)
+ * @returns {number} the intrinsic gas
  */
 function intrinsicGas(data) {
   let gas = 21_000;
@@ -52,7 +55,13 @@ function writeJson(file, json) {
   fs.writeFileSync(file, JSON.stringify(json, null, 2) + "\n");
 }
 
-/** Records or compares one part (`eth` or `mn`) of the baseline file. */
+/**
+ * Records or compares one part (`eth` or `mirror_node`) of the baseline file.
+ *
+ * @param {string} baseline e.g. `has/is-authorized-raw-ecdsa`
+ * @param {string} part `eth` or `mirror_node`
+ * @param {object} actual the snapshot of the call under test
+ */
 function pin(baseline, part, actual) {
   // normalize (bigint, undefined) the same way for the record and for the comparison
   actual = JSON.parse(JSON.stringify(actual, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
@@ -76,7 +85,13 @@ function pin(baseline, part, actual) {
   }
 }
 
-/** Masks the values that change from run to run: addresses, and the values the caller names in `masked`. */
+/**
+ * Masks the values that change from run to run: addresses (also in arrays). The values the caller names in `masked` are
+ * masked by `decodeEvents`.
+ *
+ * @param {*} value a decoded event value
+ * @returns {*} the value, or `<masked>`
+ */
 function maskValue(value) {
   if (typeof value === "string" && ADDRESS.test(value)) return MASKED;
   if (Array.isArray(value)) return value.map(maskValue);
@@ -97,16 +112,84 @@ function decodeEvents(receipt, contract, masked) {
   });
 }
 
+// The response code of success (HAPI ResponseCodeEnum SUCCESS)
+const SUCCESS_CODE = "22";
+
+/**
+ * What a call is expected to end with, checked before the snapshot is recorded or compared, so that a baseline never
+ * pins a call that failed by mistake (a wrong setup gives a plausible gas too). By default every response code in the
+ * events of the calling contract is SUCCESS (22), and the parent and every child transaction succeed.
+ *
+ * @typedef {object} Expected
+ * @property {string} [responseCode] the `responseCode` of the events (default SUCCESS, 22)
+ * @property {string} [childResult] the `result` of the child transactions (default SUCCESS)
+ */
+
+/**
+ * The options of the checks of a call under test.
+ *
+ * @typedef {object} CheckOptions
+ * @property {import("ethers").Contract} [contract] decodes the events (no events are pinned without it)
+ * @property {string[]} [masked] the event values that change from run to run (`"EventName.arg"`)
+ * @property {object} [extra] pinned as it is (e.g. the tinybars a `ClassicCreatesCall` keeps, from the balance of the
+ *   contract before and after the call)
+ * @property {Expected} [expected] what the call ends with
+ */
+
+/**
+ * Asserts the ETH snapshot: the transaction did not revert and the `responseCode` of every event is the expected one.
+ *
+ * @param {string} baseline e.g. `has/is-authorized-raw-ecdsa`
+ * @param {object} snapshot the ETH snapshot
+ * @param {Expected} [expected] what the call ends with
+ * @param {string} [expected.responseCode] the `responseCode` of the events
+ */
+function assertExpectedEvents(baseline, snapshot, { responseCode = SUCCESS_CODE } = {}) {
+  assert.equal(snapshot.status, 1, `'${baseline}': the transaction reverted`);
+  for (const event of snapshot.events ?? []) {
+    if (event.args?.responseCode !== undefined) {
+      assert.equal(
+        event.args.responseCode,
+        responseCode,
+        `'${baseline}': ${event.name}.responseCode is ${event.args.responseCode}, expected ${responseCode}`,
+      );
+    }
+  }
+}
+
+/**
+ * Asserts the MN snapshot: the contract result and the parent transaction are SUCCESS, and every child transaction ends
+ * with the expected result.
+ *
+ * @param {string} baseline e.g. `has/is-authorized-raw-ecdsa`
+ * @param {object} snapshot the MN snapshot
+ * @param {Expected} [expected] what the call ends with
+ * @param {string} [expected.childResult] the `result` of the child transactions
+ */
+function assertExpectedTransactions(baseline, snapshot, { childResult = "SUCCESS" } = {}) {
+  assert.equal(snapshot.result.result, "SUCCESS", `'${baseline}': the contract result is ${snapshot.result.result}`);
+  for (const t of snapshot.transactions) {
+    const expected = t.nonce === 0 ? "SUCCESS" : childResult;
+    assert.equal(
+      t.result,
+      expected,
+      `'${baseline}': the result of ${t.name} (nonce ${t.nonce}) is ${t.result}, expected ${expected}`,
+    );
+  }
+}
+
 /**
  * ETH check: only the standard Ethereum JSON-RPC API, through ethers.
  *
- * @param tx the response of the call under test (`await contract.fn(..., GAS_LIMIT_2_000_000)`)
+ * @param {import("ethers").TransactionResponse} tx the call under test (`await contract.fn(..., GAS_LIMIT_2_000_000)`)
  * @param {string} baseline e.g. `has/is-authorized-raw-ecdsa`
- * @param {{contract?: import("ethers").Contract, masked?: string[]}} options `contract` decodes the events,
- *   `masked` lists the event values that change from run to run (`"EventName.arg"`), `extra` is pinned as it is (e.g.
- *   the tinybars a `ClassicCreatesCall` keeps, from the balance of the contract before and after the call)
+ * @param {CheckOptions} [options] the options of the check
+ * @param {import("ethers").Contract} [options.contract] decodes the events
+ * @param {string[]} [options.masked] the event values that change from run to run (`"EventName.arg"`)
+ * @param {object} [options.extra] pinned as it is
+ * @param {Expected} [options.expected] what the call ends with
  */
-async function checkEth(tx, baseline, { contract, masked = [], extra } = {}) {
+async function checkEth(tx, baseline, { contract, masked = [], extra, expected } = {}) {
   const intrinsic = intrinsicGas(tx.data);
   let receipt = await tx.wait();
   // The relay can return a receipt before the mirror node has the whole contract result, with a gasUsed below the
@@ -126,6 +209,7 @@ async function checkEth(tx, baseline, { contract, masked = [], extra } = {}) {
     events: decodeEvents(receipt, contract, masked),
   };
   if (extra !== undefined) snapshot.extra = extra;
+  assertExpectedEvents(baseline, snapshot, expected);
   pin(baseline, "eth", snapshot);
 }
 
@@ -137,6 +221,10 @@ function bytesOf(hex) {
  * The fee goes to the system accounts (and depends on the gas price and the exchange rate), and the payer is charged
  * the same amount. Both are dropped, so that what is left is the movement of value (the hbar sent with the call, the
  * `ClassicCreatesCall` surcharge).
+ *
+ * @param {object[]} transfers the hbar `transfers` of a mirror node transaction
+ * @param {number} payerNum the account number of the payer of the transaction
+ * @returns {object[]} the transfers without the fees, accounts masked
  */
 function maskTransfers(transfers, payerNum) {
   const all = transfers ?? [];
@@ -158,8 +246,10 @@ function maskTransfers(transfers, payerNum) {
  * @param {string} hash hash of the Ethereum transaction
  * @param {string} baseline e.g. `has/is-authorized-raw-ecdsa`
  * @param {{data: string}} tx the call under test (`data` gives the intrinsic gas)
+ * @param {object} [options] the options of the check
+ * @param {Expected} [options.expected] what the call ends with
  */
-async function checkMirrorNode(hash, baseline, tx) {
+async function checkMirrorNode(hash, baseline, tx, { expected } = {}) {
   const mn = new MirrorNode();
   const intrinsic = intrinsicGas(tx.data);
   const wait = (name, exec, condition) => Async.waitForCondition(name, exec, condition, 1000, 60);
@@ -231,25 +321,33 @@ async function checkMirrorNode(hash, baseline, tx) {
         })),
       })),
   };
+  assertExpectedTransactions(baseline, snapshot, expected);
   pin(baseline, "mirror_node", snapshot);
 }
 
 /**
  * Both checks of the call under test: ETH (JSON-RPC) and MN (mirror node).
  *
- * @param options the options of `checkEth` (`contract`, `masked`, `extra`)
+ * @param {import("ethers").TransactionResponse} tx the call under test
+ * @param {string} baseline e.g. `has/is-authorized-raw-ecdsa`
+ * @param {CheckOptions} [options] the options of the checks
  */
 async function check(tx, baseline, options = {}) {
   await checkEth(tx, baseline, options);
-  await checkMirrorNode(tx.hash, baseline, tx);
+  await checkMirrorNode(tx.hash, baseline, tx, { expected: options.expected });
 }
 
 /**
  * Sends the call under test as a transaction (also a view, so that it runs on the consensus node), with the gas limit
  * of the baselines, then checks it. The events are decoded with the ABI of `contract`.
  *
- * @param {{value?: bigint, masked?: string[], extra?: object}} options `value` is sent with the call
- * @returns the transaction
+ * @param {import("ethers").Contract} contract the contract called
+ * @param {string} fn the name (or signature) of the function called
+ * @param {Array} args the arguments of the call
+ * @param {string} baseline e.g. `has/is-authorized-raw-ecdsa`
+ * @param {CheckOptions & {value?: bigint}} [options] the options of the checks (`contract` is this contract)
+ * @param {bigint} [options.value] the value sent with the call (wei)
+ * @returns {Promise<import("ethers").TransactionResponse>} the transaction
  */
 async function checkCall(contract, fn, args, baseline, { value, ...options } = {}) {
   const tx = await contract[fn].send(...args, {
@@ -260,7 +358,14 @@ async function checkCall(contract, fn, args, baseline, { value, ...options } = {
   return tx;
 }
 
-/** Deploys a contract of the baseline (the wrappers need more than 2,000,000 gas: code deposit). */
+/**
+ * Deploys a contract of the baseline (the wrappers need more than 2,000,000 gas: code deposit).
+ *
+ * @param {string} name the name of the contract
+ * @param {import("ethers").Signer} signer the deployer
+ * @param {...*} args the arguments of the constructor
+ * @returns {Promise<import("ethers").Contract>} the deployed contract
+ */
 async function deploy(name, signer, ...args) {
   const factory = await ethers.getContractFactory(name, signer);
   const contract = await factory.deploy(...args, GAS_LIMIT_5_000_000);

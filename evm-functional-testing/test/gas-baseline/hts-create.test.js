@@ -26,7 +26,7 @@ describe("Gas baseline: HTS token creation (0x167)", () => {
 
   // The call under test is sent by the sender. The baseline is checked twice for the same call: ETH (JSON-RPC) and MN
   // (mirror node).
-  async function check(fn, args, value, baseline) {
+  async function check(fn, args, value, baseline, expected) {
     const before = await ethers.provider.getBalance(contractAddress);
     const tx = await hts[fn](...args, { ...GAS_LIMIT_2_000_000, value });
     const receipt = await tx.wait();
@@ -37,6 +37,7 @@ describe("Gas baseline: HTS token creation (0x167)", () => {
       contract: hts,
       masked: eventTokenAddresses,
       extra: { keptTinybars },
+      expected,
     });
   }
   // the address of the new token changes from run to run
@@ -108,10 +109,14 @@ describe("Gas baseline: HTS token creation (0x167)", () => {
       [token("FungibleNoValue", "FUN3"), 1000, 2],
       0n,
       "hts/create/create-fungible-token-insufficient-value",
+      { responseCode: "9", childResult: "INSUFFICIENT_TX_FEE" },
     );
   });
 
   it("createFungibleToken (a key that selects no key)", async () => {
+    // On v0.80.0-rc.1 the key is ignored and the token is created (SUCCESS). Since hiero-consensus-node#28187 (not in
+    // v0.80.0-rc.1) the call fails with INVALID_KEY_ENCODING: when the consensus node is bumped past it, expect
+    // { responseCode: "38", childResult: "INVALID_KEY_ENCODING" } and re-record
     await check(
       "createFungibleTokenCall",
       [token("FungibleNoKey", "FUN4", [0, supplyKey()[1]]), 1000, 2],
