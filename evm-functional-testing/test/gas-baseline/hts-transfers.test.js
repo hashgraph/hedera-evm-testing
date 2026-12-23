@@ -135,7 +135,7 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
 
   it("transferToken (fixed hbar fee)", async () => {
     const token = await fixtures.contractToken(hts, {
-      customFees: [fixtures.hbarFee()],
+      customFees: [await fixtures.hbarFee()],
     });
     const receiver = await receiverOf(token);
     await checkCall(
@@ -183,7 +183,7 @@ describe("Gas baseline: HTS transfers (0x167 and the token address)", () => {
   it("transferNFT (fixed hbar fee)", async () => {
     const token = await fixtures.contractToken(hts, {
       nft: true,
-      customFees: [fixtures.hbarFee()],
+      customFees: [await fixtures.hbarFee()],
     });
     const receiver = await receiverOf(token);
     await checkCall(

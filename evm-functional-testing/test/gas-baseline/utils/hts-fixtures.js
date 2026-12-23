@@ -210,9 +210,29 @@ class HtsFixtures {
     ).getReceipt(this.sdk);
   }
 
-  /** A custom fee of tinybars that the sender of every transfer pays, to the operator. */
-  hbarFee(tinybars = 1) {
-    return new CustomFixedFee().setHbarAmount(Hbar.fromTinybars(tinybars)).setFeeCollectorAccountId(this.treasury);
+  /**
+   * The collector of the custom fees: an account of `newSdkAccount` (no alias, taken by its long-zero address), created
+   * once. It is not the treasury, which is exempt from the custom fees of its tokens.
+   */
+  async feeCollector() {
+    this.feeCollectorAccount ??= await this.newSdkAccount();
+    return this.feeCollectorAccount;
+  }
+
+  /** A custom fee of tinybars that the sender of every transfer pays, to the fee collector. */
+  async hbarFee(tinybars = 1) {
+    const { accountId } = await this.feeCollector();
+    return new CustomFixedFee().setHbarAmount(Hbar.fromTinybars(tinybars)).setFeeCollectorAccountId(accountId);
+  }
+
+  /** Associates an account of `newSdkAccount` with the tokens (with the SDK; `associate` is for a wallet). */
+  async associateSdkAccount(account, tokens) {
+    await (
+      await new TokenAssociateTransaction()
+        .setAccountId(account.accountId)
+        .setTokenIds(tokens.map((t) => t.tokenId))
+        .execute(this.sdk)
+    ).getReceipt(this.sdk);
   }
 
   /**
@@ -227,15 +247,9 @@ class HtsFixtures {
         .setMaxAutomaticTokenAssociations(autoAssociations)
         .execute(this.sdk)
     ).getReceipt(this.sdk);
-    if (tokens.length) {
-      await (
-        await new TokenAssociateTransaction()
-          .setAccountId(accountId)
-          .setTokenIds(tokens.map((t) => t.tokenId))
-          .execute(this.sdk)
-      ).getReceipt(this.sdk);
-    }
-    return { accountId, address: `0x${accountId.toSolidityAddress()}` };
+    const account = { accountId, address: `0x${accountId.toSolidityAddress()}` };
+    if (tokens.length) await this.associateSdkAccount(account, tokens);
+    return account;
   }
 
   /**
@@ -288,12 +302,16 @@ class HtsFixtures {
     ).getReceipt(this.sdk);
   }
 
-  /** An airdrop from the treasury (the operator) of 10 units of the token, or of the serial, to a contract or an account */
-  async airdropTo(token, target, { serial } = {}) {
+  /**
+   * An airdrop of 10 units of the token, or of the serial, to a contract or an account, from the treasury or from an
+   * account of `newSdkAccount` (`from`, which holds them; its key is the key of the operator).
+   */
+  async airdropTo(token, target, { serial, from } = {}) {
     const to = target.accountId ?? AccountId.fromEvmAddress(0, 0, target);
+    const sender = from?.accountId ?? this.treasury;
     const tx = new TokenAirdropTransaction();
-    if (serial) tx.addNftTransfer(token.tokenId, serial, this.treasury, to);
-    else tx.addTokenTransfer(token.tokenId, this.treasury, -10).addTokenTransfer(token.tokenId, to, 10);
+    if (serial) tx.addNftTransfer(token.tokenId, serial, sender, to);
+    else tx.addTokenTransfer(token.tokenId, sender, -10).addTokenTransfer(token.tokenId, to, 10);
     await (await tx.execute(this.sdk)).getReceipt(this.sdk);
   }
 

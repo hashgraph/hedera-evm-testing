@@ -82,12 +82,12 @@
         "transfers": [
           {
             "account": "<masked>",
-            "amount": 1,
+            "amount": -1,
             "is_approval": false
           },
           {
             "account": "<masked>",
-            "amount": -1,
+            "amount": 1,
             "is_approval": false
           }
         ],

@@ -21,8 +21,8 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
     sdkClient = await createSDKClient();
     hts = await deploy("HtsTokenManagementGasBaselineContract", sender);
     fixtures = new HtsFixtures(sender, sdkClient).setContract(await hts.getAddress());
-    // the fee collector is the operator, which has an alias: the system contract takes the account by its alias
-    feeCollector = (await ethers.getSigners())[0].address;
+    // the fee collector is an account without an alias: the system contract takes it by its long-zero address
+    feeCollector = await fixtures.feeCollector();
     holder = await fixtures.newAccount();
   });
 
@@ -307,17 +307,19 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
   });
 
   // custom fees, in the format of the update of the custom fees (the amounts are int64)
-  const fixedHbarFee = () => [1, ZERO_ADDRESS, true, false, feeCollector];
+  const fixedHbarFee = () => [1, ZERO_ADDRESS, true, false, feeCollector.address];
 
   it("updateFungibleTokenCustomFees", async () => {
     const token = await fixtures.createToken({
       keys: ["admin", "feeSchedule"],
     });
     await fixtures.useContractKeys(token, ["feeSchedule"]);
+    // the collector of a fractional fee has to be associated with the token
+    await fixtures.associateSdkAccount(feeCollector, [token]);
     await checkCall(
       hts,
       "updateFungibleTokenCustomFeesCall",
-      [token.address, [fixedHbarFee()], [[1, 100, 1, 10, false, feeCollector]]],
+      [token.address, [fixedHbarFee()], [[1, 100, 1, 10, false, feeCollector.address]]],
       "hts/token-management/update-fungible-token-custom-fees",
     );
   });
@@ -331,7 +333,7 @@ describe("Gas baseline: HTS supply, approvals and token management (0x167)", () 
     await checkCall(
       hts,
       "updateNonFungibleTokenCustomFeesCall",
-      [token.address, [fixedHbarFee()], [[1, 10, 0, ZERO_ADDRESS, false, feeCollector]]],
+      [token.address, [fixedHbarFee()], [[1, 10, 0, ZERO_ADDRESS, false, feeCollector.address]]],
       "hts/token-management/update-non-fungible-token-custom-fees",
     );
   });

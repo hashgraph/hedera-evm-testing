@@ -83,12 +83,12 @@
         "token_transfers": [
           {
             "account": "<masked>",
-            "amount": -10,
+            "amount": 10,
             "token_id": "<masked>"
           },
           {
             "account": "<masked>",
-            "amount": 10,
+            "amount": -10,
             "token_id": "<masked>"
           }
         ]

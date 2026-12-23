@@ -80,8 +80,9 @@ git diff test/gas-baseline/baselines
 ```
 
 The baselines are recorded against the consensus node version of `.github/network-versions.env`: when that version is
-bumped, re-record them all. Changing a wrapper contract (`contracts/gas-baseline`), the compiler settings in
-`hardhat.config.js` or the dependency versions also changes the gas, and needs a re-record.
+bumped, re-record them all. Changing a wrapper contract (`contracts/gas-baseline`; any function, also a setup-only one,
+because the function dispatch changes), the compiler or optimizer settings in `hardhat.config.js` or the dependency
+versions can change the gas too: re-record the areas whose wrapper or settings changed.
 
 ## Setup
 
