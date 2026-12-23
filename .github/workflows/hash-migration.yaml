@@ -92,7 +92,7 @@ jobs:
         working-directory: evm-testing/evm-functional-testing
 
       - name: Install Solo
-        run: npm install --global "@hashgraph/solo@${SOLO_VERSION}"
+        run: npm install --global "@hiero-ledger/solo@${SOLO_VERSION}"
 
       - name: Setup Kind
         uses: helm/kind-action@a1b0e391336a6ee6713a0583f8c6240d70863de3 # v1.12.0
@@ -179,7 +179,7 @@ jobs:
         run: grep -vE '^[[:space:]]*(#|$)' evm-testing/.github/network-versions.env >> "${GITHUB_OUTPUT}"
 
       - name: Install Solo
-        run: npm install --global "@hashgraph/solo@${SOLO_VERSION}"
+        run: npm install --global "@hiero-ledger/solo@${SOLO_VERSION}"
         env:
           SOLO_VERSION: ${{ inputs.solo || steps.versions.outputs.SOLO_VERSION }}
 

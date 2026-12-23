@@ -134,7 +134,7 @@ Every setting is an environment variable with a default at the top of the script
 | `BLOCK_NODE_VERSION`      | block stream  | Block Node chart version                                        |
 | `MIRROR_NODE_VERSION`     | both          | Mirror node version                                             |
 | `RELAY_RELEASE`           | both          | Relay version                                                   |
-| `SOLO`                    | both          | Solo command, e.g. `npx -y @hashgraph/solo@<version>`           |
+| `SOLO`                    | both          | Solo command, e.g. `npx -y @hiero-ledger/solo@<version>`        |
 | `RESULTS_DIR`             | both          | Results folder, default `hash-migration-results`                |
 | `WRAPS_CORES`             | block stream  | Cores of the TSS (WRAPS) prover at genesis                      |
 

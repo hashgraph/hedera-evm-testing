@@ -39,7 +39,7 @@ MIRROR_NODE_URL="${MIRROR_NODE_URL:-http://localhost:38081}"
 WRAPS_CORES="${WRAPS_CORES:-4}"
 
 ######################### Solo #########################
-# e.g. SOLO="npx -y @hashgraph/solo@0.92.0" when solo is not installed globally
+# e.g. SOLO="npx -y @hiero-ledger/solo@0.101.0" when solo is not installed globally
 read -ra SOLO_COMMAND <<< "${SOLO:-solo}"
 SOLO_CLUSTER_NAME="${SOLO_CLUSTER_NAME:-solo-hash-migration}"
 SOLO_NAMESPACE="${SOLO_NAMESPACE:-solo-ns-hedera}"

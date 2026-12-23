@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Harness of the EVM gas baseline: pins `gasUsed` and the records of the system contract functions.
-// See "EVM baseline. gas used are not changed Plan.md".
+// See docs/gas-baseline/gas-baseline.md.
 //
 //   checkEth(tx, baseline, options)         standard JSON-RPC API only (through ethers)
 //   checkMirrorNode(hash, baseline, tx)      mirror node REST API
@@ -65,7 +65,9 @@ function writeJson(file, json) {
 function pin(baseline, part, actual) {
   // normalize (bigint, undefined) the same way for the record and for the comparison
   actual = JSON.parse(JSON.stringify(actual, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
+  const actualFile = baselineFile(baseline, ".actual.json");
   if (RECORD) {
+    removeActualPart(actualFile, part);
     const json = readJson(baselineFile(baseline));
     json[part] = actual;
     writeJson(baselineFile(baseline), json);
@@ -77,12 +79,27 @@ function pin(baseline, part, actual) {
   try {
     assert.deepStrictEqual(actual, expected);
   } catch (e) {
-    const actualFile = baselineFile(baseline, ".actual.json");
     const json = readJson(actualFile);
     json[part] = actual;
     writeJson(actualFile, json);
     throw new Error(`Baseline '${baseline}' (${part}) changed. Actual snapshot: ${actualFile}\n${e.message}`);
   }
+  removeActualPart(actualFile, part);
+}
+
+/**
+ * Removes a part of the actual snapshot of an earlier failure once it matches (or is recorded), and the file when it
+ * has no part left, so that an `.actual.json` only shows what differs now.
+ *
+ * @param {string} actualFile the `.actual.json` file of the baseline
+ * @param {string} part `eth` or `mirror_node`
+ */
+function removeActualPart(actualFile, part) {
+  if (!fs.existsSync(actualFile)) return;
+  const json = readJson(actualFile);
+  delete json[part];
+  if (Object.keys(json).length === 0) fs.rmSync(actualFile);
+  else writeJson(actualFile, json);
 }
 
 /**

@@ -55,7 +55,7 @@ npx hardhat test --network solo
 ### Specific Solo version install
 
 ```sh
-npm install -g @hashgraph/solo@0.92.0
+npm install -g @hiero-ledger/solo@0.101.0
 ```
 
 The Solo, consensus node, mirror node and relay versions used by CI and `./test.sh` are kept in [`.github/network-versions.env`](../.github/network-versions.env).

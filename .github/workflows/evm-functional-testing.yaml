@@ -135,7 +135,7 @@ jobs:
         run: grep -vE '^[[:space:]]*(#|$)' evm-testing/.github/network-versions.env >> "${GITHUB_OUTPUT}"
 
       - name: Install Solo
-        run: npm install --global "@hashgraph/solo@${SOLO_VERSION}"
+        run: npm install --global "@hiero-ledger/solo@${SOLO_VERSION}"
         env:
           SOLO_VERSION: ${{ steps.versions.outputs.SOLO_VERSION }}
 
