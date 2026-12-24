@@ -1,0 +1,48 @@
+{
+  "eth": {
+    "status": 1,
+    "type": 2,
+    "gasUsedAboveIntrinsic": 15284,
+    "logs": []
+  },
+  "mirror_node": {
+    "result": {
+      "result": "SUCCESS",
+      "status": "0x1",
+      "error_message": null,
+      "gas_limit": 2000000,
+      "gas_used": 15284,
+      "gas_consumed": 15284,
+      "amount": 0,
+      "call_result_bytes": 32,
+      "logs": []
+    },
+    "actions": [
+      {
+        "call_depth": 0,
+        "call_operation_type": "CALL",
+        "call_type": "SYSTEM",
+        "result_data_type": "OUTPUT",
+        "gas": 2000000,
+        "gas_used": 15284,
+        "value": 0
+      }
+    ],
+    "transactions": [
+      {
+        "nonce": 0,
+        "name": "ETHEREUMTRANSACTION",
+        "result": "SUCCESS",
+        "transfers": [],
+        "token_transfers": []
+      },
+      {
+        "nonce": 1,
+        "name": "SCHEDULESIGN",
+        "result": "SUCCESS",
+        "transfers": [],
+        "token_transfers": []
+      }
+    ]
+  }
+}

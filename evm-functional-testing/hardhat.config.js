@@ -42,6 +42,9 @@ module.exports = {
       // used for test/hts/transfer-events
       "@hiero-ledger/hiero-contracts/account-service/IHRC904AccountFacade.sol",
       "@hiero-ledger/hiero-contracts/token-service/IHRC719.sol",
+      // used for test/gas-baseline (the Exchange Rate and PRNG baselines call the system contracts through them)
+      "@hiero-ledger/hiero-contracts/exchange-rate/ExchangeRateSystemContract.sol",
+      "@hiero-ledger/hiero-contracts/prng/PrngSystemContract.sol",
     ],
   },
   defaultNetwork: "solo",
@@ -85,6 +88,10 @@ module.exports = {
         networkNode: { "127.0.0.1:35211": "0.0.3" },
       },
       mirrorNodeUrl: "http://localhost:38081",
+      // ECDSA key of the single sender of the gas baseline calls (test/gas-baseline), so the sender is the same in
+      // every run. It has no value outside of the local network.
+      gasBaselineSenderKey:
+        "0x5c7d6a3e9b1f4a2d8c0e7b6a5f4d3c2b1a09f8e7d6c5b4a3928170615f4e3d2c",
     },
     geth: {
       url: "http://localhost:8545",

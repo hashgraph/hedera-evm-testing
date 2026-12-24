@@ -72,6 +72,14 @@ jobs:
               test/hip-632/hip-632.test.js
               test/hts/transfer-events/transfer-events.test.js
 
+          # The gas baseline of the system contract functions (HAS, HSS, HTS, Exchange Rate, PRNG):
+          # compares gasUsed and the records of every function with the snapshots in
+          # test/gas-baseline/baselines. It needs the default, fee-charging network (the snapshots
+          # pin the hbar the token creations keep), and a change of the consensus node version can
+          # change the snapshots: re-record them with GAS_BASELINE_RECORD=true.
+          - shard: Gas baseline
+            test_args: "test/gas-baseline/*.test.js"
+
           # The two ETH validation suites that need the default, fee-charging network, kept as
           # their own shard, apart from the HIP-1340 shards and from the zero-gas-price shard
           # below. self-relay-gas-sdk asserts how much gas an EthereumTransaction is charged;
@@ -127,7 +135,7 @@ jobs:
         run: grep -vE '^[[:space:]]*(#|$)' evm-testing/.github/network-versions.env >> "${GITHUB_OUTPUT}"
 
       - name: Install Solo
-        run: npm install --global "@hashgraph/solo@${SOLO_VERSION}"
+        run: npm install --global "@hiero-ledger/solo@${SOLO_VERSION}"
         env:
           SOLO_VERSION: ${{ steps.versions.outputs.SOLO_VERSION }}
 

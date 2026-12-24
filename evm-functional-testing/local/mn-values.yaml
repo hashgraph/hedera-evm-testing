@@ -31,3 +31,10 @@ importer:
       memory: 400Mi
     limits:
       memory: 500Mi
+grpc:
+  # the chart default (120Mi limit) OOM-kills the 0.169.x native grpc image right after start
+  resources:
+    requests:
+      memory: 128Mi
+    limits:
+      memory: 256Mi

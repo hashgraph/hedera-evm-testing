@@ -1,0 +1,76 @@
+{
+  "eth": {
+    "status": 1,
+    "type": 2,
+    "gasUsedAboveIntrinsic": 9392,
+    "logs": [
+      {
+        "topics": 1,
+        "dataBytes": 64
+      }
+    ],
+    "events": [
+      {
+        "name": "IsAuthorizedResult",
+        "args": {
+          "responseCode": "22",
+          "result": true
+        }
+      }
+    ]
+  },
+  "mirror_node": {
+    "result": {
+      "result": "SUCCESS",
+      "status": "0x1",
+      "error_message": null,
+      "gas_limit": 2000000,
+      "gas_used": 9392,
+      "gas_consumed": 9392,
+      "amount": 0,
+      "call_result_bytes": 32,
+      "logs": [
+        {
+          "topics": 1,
+          "dataBytes": 64
+        }
+      ]
+    },
+    "actions": [
+      {
+        "call_depth": 0,
+        "call_operation_type": "CALL",
+        "call_type": "CALL",
+        "result_data_type": "OUTPUT",
+        "gas": 2000000,
+        "gas_used": 9392,
+        "value": 0
+      },
+      {
+        "call_depth": 1,
+        "call_operation_type": "CALL",
+        "call_type": "SYSTEM",
+        "result_data_type": "OUTPUT",
+        "gas": "<masked>",
+        "gas_used": 3000,
+        "value": 0
+      }
+    ],
+    "transactions": [
+      {
+        "nonce": 0,
+        "name": "ETHEREUMTRANSACTION",
+        "result": "SUCCESS",
+        "transfers": [],
+        "token_transfers": []
+      },
+      {
+        "nonce": 1,
+        "name": "CONTRACTCALL",
+        "result": "SUCCESS",
+        "transfers": [],
+        "token_transfers": []
+      }
+    ]
+  }
+}

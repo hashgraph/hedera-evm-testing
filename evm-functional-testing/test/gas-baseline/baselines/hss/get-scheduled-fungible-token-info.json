@@ -1,0 +1,76 @@
+{
+  "eth": {
+    "status": 1,
+    "type": 2,
+    "gasUsedAboveIntrinsic": 65100,
+    "logs": [
+      {
+        "topics": 1,
+        "dataBytes": 3360
+      }
+    ],
+    "events": [
+      {
+        "name": "FungibleTokenInfoResult",
+        "args": {
+          "responseCode": "22",
+          "fungibleTokenInfo": "<masked>"
+        }
+      }
+    ]
+  },
+  "mirror_node": {
+    "result": {
+      "result": "SUCCESS",
+      "status": "0x1",
+      "error_message": null,
+      "gas_limit": 2000000,
+      "gas_used": 65100,
+      "gas_consumed": 65100,
+      "amount": 0,
+      "call_result_bytes": 3360,
+      "logs": [
+        {
+          "topics": 1,
+          "dataBytes": 3360
+        }
+      ]
+    },
+    "actions": [
+      {
+        "call_depth": 0,
+        "call_operation_type": "CALL",
+        "call_type": "CALL",
+        "result_data_type": "OUTPUT",
+        "gas": 2000000,
+        "gas_used": 65100,
+        "value": 0
+      },
+      {
+        "call_depth": 1,
+        "call_operation_type": "CALL",
+        "call_type": "SYSTEM",
+        "result_data_type": "OUTPUT",
+        "gas": "<masked>",
+        "gas_used": 1200,
+        "value": 0
+      }
+    ],
+    "transactions": [
+      {
+        "nonce": 0,
+        "name": "ETHEREUMTRANSACTION",
+        "result": "SUCCESS",
+        "transfers": [],
+        "token_transfers": []
+      },
+      {
+        "nonce": 1,
+        "name": "CONTRACTCALL",
+        "result": "SUCCESS",
+        "transfers": [],
+        "token_transfers": []
+      }
+    ]
+  }
+}

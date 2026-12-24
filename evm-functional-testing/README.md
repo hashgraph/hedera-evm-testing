@@ -27,6 +27,7 @@ The folder contains:
 - [HTS Transfer events](docs/hts/transfer-events.md)
 - [EIP-2930 Access List](docs/hts/transfer-events.md)
 - [Hash migration (SHA-384 to SHA-256)](docs/hash-migration/hash-migration.md)
+- [Gas baseline of the system contracts](docs/gas-baseline/gas-baseline.md)
 
 ## Run tests
 
@@ -54,7 +55,7 @@ npx hardhat test --network solo
 ### Specific Solo version install
 
 ```sh
-npm install -g @hashgraph/solo@0.92.0
+npm install -g @hiero-ledger/solo@0.101.0
 ```
 
 The Solo, consensus node, mirror node and relay versions used by CI and `./test.sh` are kept in [`.github/network-versions.env`](../.github/network-versions.env).

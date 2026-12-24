@@ -1,0 +1,62 @@
+{
+  "eth": {
+    "status": 1,
+    "type": 2,
+    "gasUsedAboveIntrinsic": 5664,
+    "logs": [],
+    "events": []
+  },
+  "mirror_node": {
+    "result": {
+      "result": "SUCCESS",
+      "status": "0x1",
+      "error_message": null,
+      "gas_limit": 2000000,
+      "gas_used": 5664,
+      "gas_consumed": 5664,
+      "amount": 100000000,
+      "call_result_bytes": 0,
+      "logs": []
+    },
+    "actions": [
+      {
+        "call_depth": 0,
+        "call_operation_type": "CALL",
+        "call_type": "CALL",
+        "result_data_type": "OUTPUT",
+        "gas": 2000000,
+        "gas_used": 5664,
+        "value": 100000000
+      },
+      {
+        "call_depth": 1,
+        "call_operation_type": "CALL",
+        "call_type": "SYSTEM",
+        "result_data_type": "OUTPUT",
+        "gas": "<masked>",
+        "gas_used": 100,
+        "value": 0
+      }
+    ],
+    "transactions": [
+      {
+        "nonce": 0,
+        "name": "ETHEREUMTRANSACTION",
+        "result": "SUCCESS",
+        "transfers": [
+          {
+            "account": "<masked>",
+            "amount": -100000000,
+            "is_approval": false
+          },
+          {
+            "account": "<masked>",
+            "amount": 100000000,
+            "is_approval": false
+          }
+        ],
+        "token_transfers": []
+      }
+    ]
+  }
+}

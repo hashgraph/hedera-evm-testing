@@ -75,7 +75,7 @@ Every value is read through the relay, and where possible also through the mirro
 
 The workflow `.github/workflows/hash-migration.yaml` runs both variants as two jobs:
 
-- **On every pull request and every push to `main`**, with the default versions. A new commit on a pull request cancels its older run.
+- **On every push to `main`**, with the default versions. It does not run on pull requests: run it manually on the branch when a change needs it.
 - **Manually** (`workflow_dispatch`), with inputs for the versions of the consensus nodes, the mirror nodes, the Block Node, the relay and Solo. An empty input uses the default.
 
 Both jobs run released versions:
@@ -134,7 +134,7 @@ Every setting is an environment variable with a default at the top of the script
 | `BLOCK_NODE_VERSION`      | block stream  | Block Node chart version                                        |
 | `MIRROR_NODE_VERSION`     | both          | Mirror node version                                             |
 | `RELAY_RELEASE`           | both          | Relay version                                                   |
-| `SOLO`                    | both          | Solo command, e.g. `npx -y @hashgraph/solo@<version>`           |
+| `SOLO`                    | both          | Solo command, e.g. `npx -y @hiero-ledger/solo@<version>`        |
 | `RESULTS_DIR`             | both          | Results folder, default `hash-migration-results`                |
 | `WRAPS_CORES`             | block stream  | Cores of the TSS (WRAPS) prover at genesis                      |
 

@@ -1,0 +1,79 @@
+{
+  "eth": {
+    "status": 1,
+    "type": 2,
+    "gasUsedAboveIntrinsic": 291042,
+    "logs": [
+      {
+        "topics": 1,
+        "dataBytes": 160
+      }
+    ],
+    "events": [
+      {
+        "name": "MintTokenResult",
+        "args": {
+          "responseCode": "22",
+          "newTotalSupply": "1",
+          "serialNumbers": [
+            "1"
+          ]
+        }
+      }
+    ]
+  },
+  "mirror_node": {
+    "result": {
+      "result": "SUCCESS",
+      "status": "0x1",
+      "error_message": null,
+      "gas_limit": 2000000,
+      "gas_used": 291042,
+      "gas_consumed": 291042,
+      "amount": 0,
+      "call_result_bytes": 160,
+      "logs": [
+        {
+          "topics": 1,
+          "dataBytes": 160
+        }
+      ]
+    },
+    "actions": [
+      {
+        "call_depth": 0,
+        "call_operation_type": "CALL",
+        "call_type": "CALL",
+        "result_data_type": "OUTPUT",
+        "gas": 2000000,
+        "gas_used": 291042,
+        "value": 0
+      },
+      {
+        "call_depth": 1,
+        "call_operation_type": "CALL",
+        "call_type": "SYSTEM",
+        "result_data_type": "OUTPUT",
+        "gas": "<masked>",
+        "gas_used": 282889,
+        "value": 0
+      }
+    ],
+    "transactions": [
+      {
+        "nonce": 0,
+        "name": "ETHEREUMTRANSACTION",
+        "result": "SUCCESS",
+        "transfers": [],
+        "token_transfers": []
+      },
+      {
+        "nonce": 1,
+        "name": "TOKENMINT",
+        "result": "SUCCESS",
+        "transfers": [],
+        "token_transfers": []
+      }
+    ]
+  }
+}
