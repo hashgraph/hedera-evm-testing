@@ -3,9 +3,8 @@
 // Harness of the EVM gas baseline: pins `gasUsed` and the records of the system contract functions.
 // See docs/gas-baseline/gas-baseline.md.
 //
-//   checkEth(tx, baseline, options)         standard JSON-RPC API only (through ethers)
-//   checkMirrorNode(hash, baseline, tx)      mirror node REST API
-//   check(tx, baseline, options)            both checks for a call already sent
+//   check(tx, baseline, options)            both checks (ETH: JSON-RPC through ethers; MN: mirror node REST API)
+//                                           for a call already sent
 //   checkCall(contract, fn, args, baseline, options)  sends the call under test, then both checks
 //   deploy(name, signer, ...args)            deploys a contract of the baseline
 //
@@ -56,11 +55,35 @@ function writeJson(file, json) {
 }
 
 /**
+ * The values that differ between two snapshots, one line each: `path: expected -> actual` (`<none>` for a missing one).
+ *
+ * @param {*} expected the recorded value
+ * @param {*} actual the value of this run
+ * @param {string} path the path of the values (e.g. `mirror_node.actions[1].gas_used`)
+ * @returns {string[]} the lines, empty when the values are equal
+ */
+function differences(expected, actual, path) {
+  const isObject = (v) => v !== null && typeof v === "object";
+  if (isObject(expected) && isObject(actual) && Array.isArray(expected) === Array.isArray(actual)) {
+    const keys = Array.isArray(expected)
+      ? [...Array(Math.max(expected.length, actual.length)).keys()]
+      : [...new Set([...Object.keys(expected), ...Object.keys(actual)])];
+    return keys.flatMap((k) =>
+      differences(expected[k], actual[k], Array.isArray(expected) ? `${path}[${k}]` : `${path}.${k}`),
+    );
+  }
+  if (util.isDeepStrictEqual(expected, actual)) return [];
+  const show = (v) => (v === undefined ? "<none>" : JSON.stringify(v));
+  return [`${path}: ${show(expected)} -> ${show(actual)}`];
+}
+
+/**
  * Records or compares one part (`eth` or `mirror_node`) of the baseline file.
  *
  * @param {string} baseline e.g. `has/is-authorized-raw-ecdsa`
  * @param {string} part `eth` or `mirror_node`
  * @param {object} actual the snapshot of the call under test
+ * @returns {string[]} the differences with the baseline (see `differences`), empty when it matches or is recorded
  */
 function pin(baseline, part, actual) {
   // normalize (bigint, undefined) the same way for the record and for the comparison
@@ -72,19 +95,19 @@ function pin(baseline, part, actual) {
     json[part] = actual;
     writeJson(baselineFile(baseline), json);
     console.log("Recorded baseline '%s' (%s)", baseline, part);
-    return;
+    return [];
   }
   const expected = readJson(baselineFile(baseline))[part];
   assert.ok(expected !== undefined, `No '${part}' baseline for '${baseline}'. Record it with GAS_BASELINE_RECORD=true`);
-  try {
-    assert.deepStrictEqual(actual, expected);
-  } catch (e) {
-    const json = readJson(actualFile);
-    json[part] = actual;
-    writeJson(actualFile, json);
-    throw new Error(`Baseline '${baseline}' (${part}) changed. Actual snapshot: ${actualFile}\n${e.message}`);
+  const diffs = differences(expected, actual, part);
+  if (diffs.length === 0) {
+    removeActualPart(actualFile, part);
+    return [];
   }
-  removeActualPart(actualFile, part);
+  const json = readJson(actualFile);
+  json[part] = actual;
+  writeJson(actualFile, json);
+  return diffs;
 }
 
 /**
@@ -197,6 +220,7 @@ function assertExpectedTransactions(baseline, snapshot, { childResult = "SUCCESS
 
 /**
  * ETH check: only the standard Ethereum JSON-RPC API, through ethers.
+ * Returns the differences with the baseline (see `pin`).
  *
  * @param {import("ethers").TransactionResponse} tx the call under test (`await contract.fn(..., GAS_LIMIT_2_000_000)`)
  * @param {string} baseline e.g. `has/is-authorized-raw-ecdsa`
@@ -227,7 +251,7 @@ async function checkEth(tx, baseline, { contract, masked = [], extra, expected }
   };
   if (extra !== undefined) snapshot.extra = extra;
   assertExpectedEvents(baseline, snapshot, expected);
-  pin(baseline, "eth", snapshot);
+  return pin(baseline, "eth", snapshot);
 }
 
 function bytesOf(hex) {
@@ -259,6 +283,7 @@ function maskTransfers(transfers, payerNum) {
 
 /**
  * MN check: the mirror node REST API, for the fields only Hedera shows.
+ * Returns the differences with the baseline (see `pin`).
  *
  * @param {string} hash hash of the Ethereum transaction
  * @param {string} baseline e.g. `has/is-authorized-raw-ecdsa`
@@ -339,7 +364,7 @@ async function checkMirrorNode(hash, baseline, tx, { expected } = {}) {
       })),
   };
   assertExpectedTransactions(baseline, snapshot, expected);
-  pin(baseline, "mirror_node", snapshot);
+  return pin(baseline, "mirror_node", snapshot);
 }
 
 /**
@@ -350,8 +375,18 @@ async function checkMirrorNode(hash, baseline, tx, { expected } = {}) {
  * @param {CheckOptions} [options] the options of the checks
  */
 async function check(tx, baseline, options = {}) {
-  await checkEth(tx, baseline, options);
-  await checkMirrorNode(tx.hash, baseline, tx, { expected: options.expected });
+  // both parts are checked before failing, so that the failure shows every difference (a gas change of the call is
+  // usually also one of the system contract call, in the MN actions)
+  const diffs = [
+    ...(await checkEth(tx, baseline, options)),
+    ...(await checkMirrorNode(tx.hash, baseline, tx, { expected: options.expected })),
+  ];
+  if (diffs.length > 0) {
+    const actualFile = path.relative(process.cwd(), baselineFile(baseline, ".actual.json"));
+    throw new Error(
+      `Baseline '${baseline}' changed (expected -> actual), actual snapshot in ${actualFile}:\n  ${diffs.join("\n  ")}`,
+    );
+  }
 }
 
 /**
@@ -393,8 +428,6 @@ async function deploy(name, signer, ...args) {
 module.exports = {
   check,
   checkCall,
-  checkEth,
-  checkMirrorNode,
   deploy,
   intrinsicGas,
 };

@@ -36,8 +36,10 @@ npx hardhat test test/gas-baseline/hts-transfers.test.js --network solo
 ## Baselines
 
 The baselines are in `test/gas-baseline/baselines/<area>/<function>.json`, one file per function, with an `eth` and a
-`mirror_node` part. When a test fails, the actual snapshot is written next to the baseline as `<function>.actual.json`
-(git ignored): diff the two files to see what changed.
+`mirror_node` part. When a test fails, its message lists every value that differs, in both parts, with its path
+(e.g. `mirror_node.actions[1].gas_used: 29468 -> 29368`, expected -> actual), so the CI log shows the whole change. The
+actual snapshot is also written next to the baseline as `<function>.actual.json` (git ignored, removed when the
+baseline matches again).
 
 | Area                 | Test                           | Baselines                                    |
 |----------------------|--------------------------------|----------------------------------------------|
