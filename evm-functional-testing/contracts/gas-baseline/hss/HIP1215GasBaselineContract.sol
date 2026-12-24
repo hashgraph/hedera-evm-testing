@@ -9,7 +9,7 @@ import "@hiero-ledger/hiero-contracts/schedule-service/IHRC1215ScheduleFacade.so
 /// the hiero-contracts package. Each non-view function emits an
 /// event with the response code and the result of the system contract, because the return data of a transaction is not
 /// in its receipt. The bytecode defines the baselines: do not share this contract with other tests.
-contract HIP1215Contract is HederaScheduleService {
+contract HIP1215GasBaselineContract is HederaScheduleService {
     event ScheduleCreated(int64 responseCode, address scheduleAddress);
     event ScheduleDeleted(int64 responseCode);
 

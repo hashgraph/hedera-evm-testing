@@ -54,10 +54,10 @@ describe("Gas baseline: HSS (0x16b)", () => {
   before(async () => {
     sender = await createSender();
     sdkClient = await createSDKClient();
-    hip1215 = await deploy("contracts/gas-baseline/hss/HIP1215Contract.sol:HIP1215Contract", sender);
-    hrc755 = await deploy("HRC755Contract", sender);
-    hip756 = await deploy("HIP756Contract", sender);
-    getScheduleInfo = await deploy("GetScheduleInfo", sender);
+    hip1215 = await deploy("HIP1215GasBaselineContract", sender);
+    hrc755 = await deploy("HRC755GasBaselineContract", sender);
+    hip756 = await deploy("HIP756GasBaselineContract", sender);
+    getScheduleInfo = await deploy("GetScheduleInfoGasBaselineContract", sender);
     payer = await newAccount();
   });
 
@@ -189,7 +189,7 @@ describe("Gas baseline: HSS (0x16b)", () => {
   });
 
   it("getScheduledCreateFungibleTokenInfo", async () => {
-    // setup: a schedule with an expiry (see `HIP756Contract.scheduleCreateFTWithExpiry`)
+    // setup: a schedule with an expiry (see `HIP756GasBaselineContract.scheduleCreateFTWithExpiry`)
     const schedule = await scheduleOf(await scheduleTokenCreate("scheduleCreateFTWithExpiry"), hip756);
     const tx = await getScheduleInfo.getFungibleCreateTokenInfo(schedule, GAS_LIMIT_2_000_000);
     // the token info is pinned by the size of the event

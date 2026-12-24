@@ -27,14 +27,11 @@ on:
         description: Relay version (empty = each run's default)
       solo:
         description: Solo version (empty = each run's default)
+  # Not on pull requests: it is long and tests the upgrade of the network, not the change of a pull request (run it
+  # manually on a branch when needed)
   push:
     branches:
       - main
-  pull_request:
-    types:
-      - opened
-      - reopened
-      - synchronize
 
 defaults:
   run:
@@ -43,7 +40,7 @@ permissions:
   contents: read
 concurrency:
   group: hash-migration-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 env:
   # Empty outside manual runs (no inputs): the script then uses its own defaults

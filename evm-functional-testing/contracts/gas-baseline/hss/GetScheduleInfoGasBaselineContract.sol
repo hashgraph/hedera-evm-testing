@@ -6,7 +6,7 @@ import "@hiero-ledger/hiero-contracts/schedule-service/HederaScheduleService.sol
 import "@hiero-ledger/hiero-contracts/common/HederaResponseCodes.sol";
 
 /// Based on the HAPI baseline `GetScheduleInfo`, with an event for the token info it returns.
-contract GetScheduleInfo is HederaScheduleService {
+contract GetScheduleInfoGasBaselineContract is HederaScheduleService {
     event FungibleTokenInfoResult(int64 responseCode, IHederaTokenService.FungibleTokenInfo fungibleTokenInfo);
     event NonFungibleTokenInfoResult(int64 responseCode, IHederaTokenService.NonFungibleTokenInfo nonFungibleTokenInfo);
 

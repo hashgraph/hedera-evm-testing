@@ -21,7 +21,7 @@ describe("Gas baseline: HAS (0x16a)", () => {
 
   before(async () => {
     sender = await createSender();
-    hrc632 = await deploy("HRC632Contract", sender);
+    hrc632 = await deploy("HRC632GasBaselineContract", sender);
     // account id of the sender, as a long-zero address
     const { account } = await new MirrorNode().getAccount(sender.address);
     senderAccount = ethers.zeroPadValue(ethers.toBeHex(Number(account.split(".")[2])), 20);

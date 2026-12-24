@@ -10,7 +10,7 @@ import "@hiero-ledger/hiero-contracts/common/HederaResponseCodes.sol";
 /// the hiero-contracts package. Each function emits an event with
 /// the response code and the result of the system contract, because the return data of a transaction is not in its
 /// receipt. The bytecode defines the baselines: do not share this contract with other tests.
-contract HRC632Contract is HederaAccountService {
+contract HRC632GasBaselineContract is HederaAccountService {
     event HbarAllowanceResult(int64 responseCode, int256 amount);
     event HbarApproveResult(int64 responseCode);
     event EvmAddressAliasResult(int64 responseCode, address evmAddressAlias);

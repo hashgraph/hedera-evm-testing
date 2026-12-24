@@ -75,7 +75,7 @@ Every value is read through the relay, and where possible also through the mirro
 
 The workflow `.github/workflows/hash-migration.yaml` runs both variants as two jobs:
 
-- **On every pull request and every push to `main`**, with the default versions. A new commit on a pull request cancels its older run.
+- **On every push to `main`**, with the default versions. It does not run on pull requests: run it manually on the branch when a change needs it.
 - **Manually** (`workflow_dispatch`), with inputs for the versions of the consensus nodes, the mirror nodes, the Block Node, the relay and Solo. An empty input uses the default.
 
 Both jobs run released versions:

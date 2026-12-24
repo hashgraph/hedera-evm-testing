@@ -8,7 +8,7 @@ import "@hiero-ledger/hiero-contracts/token-service/IHederaTokenService.sol";
 import "@hiero-ledger/hiero-contracts/token-service/KeyHelper.sol";
 
 /// Based on the HAPI baseline `HIP756Contract` (only the functions of the baseline), with an event for the result.
-contract HIP756Contract is HederaScheduleService, KeyHelper {
+contract HIP756GasBaselineContract is HederaScheduleService, KeyHelper {
     event ScheduleCreated(int64 responseCode, address scheduleAddress);
 
     function scheduleCreateFT(address autoRenew, address treasury) external payable returns (int64 responseCode, address scheduleAddress) {

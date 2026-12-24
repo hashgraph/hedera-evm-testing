@@ -6,7 +6,7 @@ import "@hiero-ledger/hiero-contracts/schedule-service/HederaScheduleService.sol
 import "@hiero-ledger/hiero-contracts/common/HederaResponseCodes.sol";
 
 /// Based on the HAPI baseline `HRC755Contract`, with an event for each response code.
-contract HRC755Contract is HederaScheduleService {
+contract HRC755GasBaselineContract is HederaScheduleService {
     event ScheduleAuthorized(int64 responseCode);
     event ScheduleSigned(int64 responseCode);
 
